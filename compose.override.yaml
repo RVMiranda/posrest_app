@@ -1,0 +1,13 @@
+services:
+  web:
+    image: posrest-web:dev
+    build:
+      args:
+        REQUIREMENTS_FILE: requirements/dev.txt
+    command: [python, manage.py, runserver, '0.0.0.0:8000']
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.development
+    volumes:
+      - ./backend:/app/backend
+    ports:
+      - '127.0.0.1:${POSREST_PORT:-8000}:8000'

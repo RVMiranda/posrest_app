@@ -1,0 +1,37 @@
+services:
+  db:
+    restart: unless-stopped
+
+  web:
+    image: posrest-web:prod
+    restart: unless-stopped
+    build:
+      args:
+        REQUIREMENTS_FILE: requirements/prod.txt
+    command:
+      - gunicorn
+      - config.wsgi:application
+      - --bind
+      - '0.0.0.0:8000'
+      - --workers
+      - '${GUNICORN_WORKERS:-3}'
+      - --timeout
+      - '30'
+      - --access-logfile
+      - '-'
+      - --error-logfile
+      - '-'
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.production
+      DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:?Define DJANGO_ALLOWED_HOSTS en .env para produccion}
+      DJANGO_CSRF_TRUSTED_ORIGINS: ${DJANGO_CSRF_TRUSTED_ORIGINS:-}
+      DJANGO_SECURE_SSL_REDIRECT: ${DJANGO_SECURE_SSL_REDIRECT:-true}
+      DJANGO_SESSION_COOKIE_SECURE: ${DJANGO_SESSION_COOKIE_SECURE:-true}
+      DJANGO_CSRF_COOKIE_SECURE: ${DJANGO_CSRF_COOKIE_SECURE:-true}
+    volumes:
+      - static_volume:/app/backend/staticfiles
+    ports:
+      - '127.0.0.1:${POSREST_PORT:-8000}:8000'
+
+volumes:
+  static_volume:

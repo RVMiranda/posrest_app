@@ -1,0 +1,24 @@
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.log
+*.sqlite3
+/backups/
+/backend/media/
+/backend/staticfiles/
+
+# Sistemas operativos (macOS / Windows) y editores
+.DS_Store
+._*
+Thumbs.db
+desktop.ini
+.idea/
+*.swp
+*.swo
