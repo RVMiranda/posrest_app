@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Inicio — POSRest{% endblock %}
+
+{% block content %}
+<section class="card">
+  <h1>Panel operativo</h1>
+  <p>Sesión activa como <strong>{{ user.username }}</strong> con rol <strong>{{ user.get_role_display }}</strong>.</p>
+
+  <div class="actions">
+    {% if can_manage_users %}
+    <a class="btn btn-primary" href="{% url 'accounts:user_list' %}">Administrar usuarios</a>
+    {% endif %}
+    {% if user.is_admin_role and user.is_staff %}
+    <a class="btn btn-secondary" href="{% url 'admin:index' %}">Panel Django Admin</a>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}
