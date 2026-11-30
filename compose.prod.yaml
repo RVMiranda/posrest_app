@@ -1,6 +1,15 @@
+name: posrest-prod
+
 services:
   db:
     restart: unless-stopped
+    environment:
+      POSTGRES_MIGRATOR_USER: ${POSTGRES_MIGRATOR_USER:?Define POSTGRES_MIGRATOR_USER en .env.prod}
+      POSTGRES_MIGRATOR_PASSWORD: ${POSTGRES_MIGRATOR_PASSWORD:?Define POSTGRES_MIGRATOR_PASSWORD en .env.prod}
+      POSTGRES_APP_USER: ${POSTGRES_APP_USER:?Define POSTGRES_APP_USER en .env.prod}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?Define POSTGRES_APP_PASSWORD en .env.prod}
+    volumes:
+      - postgres_data_prod:/var/lib/postgresql/data
 
   web:
     image: posrest-web:prod
@@ -23,15 +32,42 @@ services:
       - '-'
     environment:
       DJANGO_SETTINGS_MODULE: config.settings.production
-      DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:?Define DJANGO_ALLOWED_HOSTS en .env para produccion}
+      DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:?Define DJANGO_ALLOWED_HOSTS en .env.prod}
       DJANGO_CSRF_TRUSTED_ORIGINS: ${DJANGO_CSRF_TRUSTED_ORIGINS:-}
       DJANGO_SECURE_SSL_REDIRECT: ${DJANGO_SECURE_SSL_REDIRECT:-true}
       DJANGO_SESSION_COOKIE_SECURE: ${DJANGO_SESSION_COOKIE_SECURE:-true}
       DJANGO_CSRF_COOKIE_SECURE: ${DJANGO_CSRF_COOKIE_SECURE:-true}
+      POSTGRES_APP_USER: ${POSTGRES_APP_USER:?Define POSTGRES_APP_USER en .env.prod}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?Define POSTGRES_APP_PASSWORD en .env.prod}
     volumes:
-      - static_volume:/app/backend/staticfiles
+      - static_volume_prod:/app/backend/staticfiles
     ports:
-      - '127.0.0.1:${POSREST_PORT:-8000}:8000'
+      - '127.0.0.1:${POSREST_PROD_PORT:-8001}:8000'
+
+  migrate:
+    profiles: [ops]
+    image: posrest-web:prod
+    build:
+      context: .
+      dockerfile: infra/docker/Dockerfile
+      args:
+        REQUIREMENTS_FILE: requirements/prod.txt
+    command: [python, manage.py, migrate, --noinput]
+    environment:
+      TZ: America/Mexico_City
+      DJANGO_SETTINGS_MODULE: config.settings.production
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Define DJANGO_SECRET_KEY en .env.prod}
+      DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:?Define DJANGO_ALLOWED_HOSTS en .env.prod}
+      POSTGRES_HOST: db
+      POSTGRES_DB: ${POSTGRES_DB:-posrest_prod}
+      POSTGRES_APP_USER: ${POSTGRES_MIGRATOR_USER:?Define POSTGRES_MIGRATOR_USER en .env.prod}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_MIGRATOR_PASSWORD:?Define POSTGRES_MIGRATOR_PASSWORD en .env.prod}
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - database
 
 volumes:
-  static_volume:
+  postgres_data_prod:
+  static_volume_prod:

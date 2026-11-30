@@ -1,4 +1,10 @@
+name: posrest-dev
+
 services:
+  db:
+    volumes:
+      - postgres_data_dev:/var/lib/postgresql/data
+
   web:
     image: posrest-web:dev
     build:
@@ -7,7 +13,12 @@ services:
     command: [python, manage.py, runserver, '0.0.0.0:8000']
     environment:
       DJANGO_SETTINGS_MODULE: config.settings.development
+      POSTGRES_USER: ${POSTGRES_USER:-posrest}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env}
     volumes:
       - ./backend:/app/backend
     ports:
       - '127.0.0.1:${POSREST_PORT:-8000}:8000'
+
+volumes:
+  postgres_data_dev:
