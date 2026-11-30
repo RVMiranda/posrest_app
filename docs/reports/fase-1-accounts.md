@@ -31,4 +31,4 @@ Comprobaciones ejecutadas el 27 de noviembre de 2026 en Windows con Docker Compo
 ## Limitaciones conocidas
 
 - El flujo operativo de PIN en estaciones compartidas solo tiene preparado el campo y validación en el modelo; su interfaz y reglas dependen de confirmación del cliente.
-- Los roles `Cajero` y `Cocinero` se agregarán cuando el cliente confirme sus permisos exactos.
+- Nota posterior a la verificación, 28 de noviembre de 2026. El cliente confirmó que el mesero puede cobrar una cuenta abierta. El alcance actual prescinde de un rol específico de caja. El rol de cocinero sigue pendiente. La decisión de negocio se mantiene en [roles e integridad](../requirements/roles-e-integridad.md).

@@ -45,17 +45,22 @@ TEMPLATES = [
     },
 ]
 
+LANGUAGE_CODE = "es-mx"
+TIME_ZONE = "America/Mexico_City"
+USE_I18N = True
+USE_TZ = True
+
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.postgresql",
         "NAME": os.environ["POSTGRES_DB"],
-        "USER": os.environ["POSTGRES_USER"],
-        "PASSWORD": os.environ["POSTGRES_PASSWORD"],
+        "USER": os.environ.get("POSTGRES_APP_USER") or os.environ["POSTGRES_USER"],
+        "PASSWORD": os.environ.get("POSTGRES_APP_PASSWORD") or os.environ["POSTGRES_PASSWORD"],
         "HOST": os.environ["POSTGRES_HOST"],
         "PORT": os.environ.get("POSTGRES_PORT", "5432"),
+        "TIME_ZONE": TIME_ZONE,
         "OPTIONS": {
             "connect_timeout": 3,
-            "options": "-c timezone=America/Mexico_City",
         },
     },
 }
@@ -66,11 +71,6 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
-
-LANGUAGE_CODE = "es-mx"
-TIME_ZONE = "America/Mexico_City"
-USE_I18N = True
-USE_TZ = True
 
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"

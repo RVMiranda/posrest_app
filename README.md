@@ -24,7 +24,7 @@ docker compose exec web python manage.py check
 Invoke-RestMethod http://127.0.0.1:8000/health/
 ```
 
-Para crear el primer administrador en desarrollo:
+Para crear el primer administrador en desarrollo (no existen usuarios predeterminados por seguridad; ver [guía completa](docs/operations/usuarios-y-primer-administrador.md)):
 
 ```powershell
 docker compose exec web python manage.py createsuperuser

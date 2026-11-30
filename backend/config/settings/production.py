@@ -25,6 +25,8 @@ if "127.0.0.1" not in ALLOWED_HOSTS:
 
 CSRF_TRUSTED_ORIGINS = _env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
 
+DATABASES["default"]["USER"] = os.environ["POSTGRES_APP_USER"]  # noqa: F405
+DATABASES["default"]["PASSWORD"] = os.environ["POSTGRES_APP_PASSWORD"]  # noqa: F405
 DATABASES["default"]["CONN_MAX_AGE"] = 60  # noqa: F405
 DATABASES["default"]["CONN_HEALTH_CHECKS"] = True  # noqa: F405
 

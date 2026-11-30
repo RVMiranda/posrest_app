@@ -6,9 +6,7 @@ services:
       PGTZ: America/Mexico_City
       POSTGRES_DB: ${POSTGRES_DB:-posrest}
       POSTGRES_USER: ${POSTGRES_USER:-posrest}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env}
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en el archivo de entorno}
     healthcheck:
       test: [CMD-SHELL, 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
       interval: 5s
@@ -28,11 +26,9 @@ services:
       dockerfile: infra/docker/Dockerfile
     environment:
       TZ: America/Mexico_City
-      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Define DJANGO_SECRET_KEY en .env}
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Define DJANGO_SECRET_KEY en el archivo de entorno}
       POSTGRES_HOST: db
       POSTGRES_DB: ${POSTGRES_DB:-posrest}
-      POSTGRES_USER: ${POSTGRES_USER:-posrest}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env}
     depends_on:
       db:
         condition: service_healthy
@@ -53,6 +49,3 @@ services:
 networks:
   database:
     internal: true
-
-volumes:
-  postgres_data:
