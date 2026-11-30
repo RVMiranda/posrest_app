@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Cambiar rol — POSRest{% endblock %}
+
+{% block content %}
+<section class="card card-narrow">
+  <h1>Cambiar rol de {{ target.username }}</h1>
+  <form method="post">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <button type="submit" class="btn btn-primary">Guardar rol</button>
+    <a class="btn btn-secondary" href="{% url 'accounts:user_list' %}">Cancelar</a>
+  </form>
+</section>
+{% endblock %}

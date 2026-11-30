@@ -4,13 +4,20 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import LoginView, LogoutView
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.http import HttpRequest, HttpResponse
+from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
-from django.views.decorators.http import require_GET, require_POST
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from .forms import ManagedUserCreateForm, PosRestLoginForm
+from .forms import ManagedUserCreateForm, ManagedUserRoleForm, PosRestLoginForm
 from .models import User
-from .services import create_managed_user, deactivate_managed_user
+from .services import (
+    can_change_user_roles,
+    can_manage_users,
+    change_user_role,
+    create_managed_user,
+    deactivate_managed_user,
+    require_user_role_manager,
+)
 
 audit_logger = logging.getLogger("posrest.audit")
 
@@ -38,18 +45,17 @@ class PosRestLogoutView(LogoutView):
 @login_required
 @require_GET
 def dashboard_view(request: HttpRequest) -> HttpResponse:
-    can_manage_users = request.user.is_admin_role or request.user.has_perm("accounts.manage_staff_users")
     return render(
         request,
         "accounts/dashboard.html",
         {
-            "can_manage_users": can_manage_users,
+            "can_manage_users": can_manage_users(request.user),
         },
     )
 
 
 def _ensure_can_manage_users(user: User) -> None:
-    if not (user.is_admin_role or user.has_perm("accounts.manage_staff_users")):
+    if not can_manage_users(user):
         raise PermissionDenied("No tienes permiso para administrar usuarios.")
 
 
@@ -60,15 +66,8 @@ def user_list_view(request: HttpRequest) -> HttpResponse:
 
     if request.method == "POST":
         form = ManagedUserCreateForm(request.POST, actor=request.user)
-        # Allow service-layer validation even if a raw POST attempts an unauthorized role
-        requested_role = request.POST.get("role", "")
-        if requested_role == User.Role.ADMIN and not request.user.is_admin_role:
-            create_managed_user(
-                actor=request.user,
-                username=request.POST.get("username", ""),
-                password=request.POST.get("password", ""),
-                role=requested_role,
-            )
+        if request.POST.get("role") == User.Role.ADMIN:
+            require_user_role_manager(request.user, action="create_admin")
 
         if form.is_valid():
             try:
@@ -96,6 +95,7 @@ def user_list_view(request: HttpRequest) -> HttpResponse:
         {
             "users": users,
             "form": form,
+            "can_change_user_roles": can_change_user_roles(request.user),
         },
     )
 
@@ -104,11 +104,40 @@ def user_list_view(request: HttpRequest) -> HttpResponse:
 @require_POST
 def user_deactivate_view(request: HttpRequest, user_id: int) -> HttpResponse:
     _ensure_can_manage_users(request.user)
-    target = get_object_or_404(User, pk=user_id)
     try:
-        deactivate_managed_user(actor=request.user, target_id=target.pk)
+        target = deactivate_managed_user(actor=request.user, target_id=user_id)
+    except User.DoesNotExist as exc:
+        raise Http404("No se encontró al usuario.") from exc
     except ValidationError as exc:
         messages.error(request, " ".join(exc.messages))
     else:
         messages.success(request, f"Usuario '{target.username}' dado de baja.")
     return redirect("accounts:user_list")
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def user_change_role_view(request: HttpRequest, user_id: int) -> HttpResponse:
+    require_user_role_manager(request.user, action="change_user_role")
+    target = get_object_or_404(User, pk=user_id)
+    form = ManagedUserRoleForm(
+        request.POST if request.method == "POST" else None,
+        initial={"role": target.role},
+    )
+    if form.is_valid():
+        try:
+            target = change_user_role(
+                actor=request.user,
+                target_id=user_id,
+                new_role=form.cleaned_data["role"],
+            )
+        except User.DoesNotExist as exc:
+            raise Http404("No se encontró al usuario.") from exc
+        except ValidationError as exc:
+            for error in exc.messages:
+                form.add_error(None, error)
+        else:
+            messages.success(request, f"Rol de '{target.username}' actualizado.")
+            return redirect("accounts:user_list")
+
+    return render(request, "accounts/user_change_role.html", {"target": target, "form": form})
