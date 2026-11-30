@@ -18,6 +18,19 @@ Los respaldos se guardan fuera del volumen de PostgreSQL (por defecto en `.\back
 
 El script verifica que `pg_dump` termine con código `0`, que `docker compose cp` complete la copia binaria y que el archivo resultante exista y tenga tamaño mayor a cero antes de reportar éxito, limpiando siempre el archivo temporal dentro del contenedor.
 
+### Respaldo del proyecto anterior `posrest-app`
+
+Con el contenedor original de PostgreSQL en ejecución y su archivo `.env` local disponible:
+
+```powershell
+docker compose -p posrest-app --env-file .env ps db
+.\infra\scripts\backup-db.ps1 -Env dev -EnvFile .env -ProjectName posrest-app
+```
+
+Comprueba que la primera orden muestre el contenedor original. El respaldo usa el usuario y el nombre de base del contenedor seleccionado. El archivo se identifica como `posrest-app-<fecha>.dump`. Si la base original está detenida, usa la configuración con la que se creó para volver a ponerla en marcha antes de ejecutar el respaldo.
+
+Verifica el archivo en una base de prueba compatible con el esquema de origen. Si el volumen viene de `main` y contiene usuarios de `auth_user`, revisa la transferencia a `accounts.User` antes de importar datos al entorno nuevo.
+
 ## 2. Prueba de restauración (obligatoria)
 
 Un respaldo no se considera válido hasta probar su restauración en una base de datos temporal explícita (`posrest_restore_test_<timestamp>`):

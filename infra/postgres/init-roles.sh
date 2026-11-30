@@ -1,15 +1,13 @@
 #!/bin/sh
+
+# Keep shell options and exit status local when the entrypoint sources this file.
+(
 set -eu
 
-if [ -z "${POSTGRES_MIGRATOR_USER:-}" ] || [ -z "${POSTGRES_APP_USER:-}" ]; then
-  echo "Skipping least-privilege role setup (POSTGRES_MIGRATOR_USER or POSTGRES_APP_USER not set)."
-  exit 0
-fi
-
-if [ -z "${POSTGRES_MIGRATOR_PASSWORD:-}" ] || [ -z "${POSTGRES_APP_PASSWORD:-}" ]; then
-  echo "ERROR: POSTGRES_MIGRATOR_PASSWORD and POSTGRES_APP_PASSWORD are required when split roles are configured." >&2
-  exit 1
-fi
+: "${POSTGRES_MIGRATOR_USER:?Define POSTGRES_MIGRATOR_USER}"
+: "${POSTGRES_MIGRATOR_PASSWORD:?Define POSTGRES_MIGRATOR_PASSWORD}"
+: "${POSTGRES_APP_USER:?Define POSTGRES_APP_USER}"
+: "${POSTGRES_APP_PASSWORD:?Define POSTGRES_APP_PASSWORD}"
 
 psql -v ON_ERROR_STOP=1 \
   --username "$POSTGRES_USER" \
@@ -55,3 +53,4 @@ ALTER DEFAULT PRIVILEGES FOR ROLE :"bootstrap_user" IN SCHEMA public
 EOSQL
 
 echo "Least-privilege PostgreSQL roles synchronized."
+)

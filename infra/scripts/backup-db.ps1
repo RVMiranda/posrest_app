@@ -2,13 +2,18 @@ param(
     [ValidateSet("dev", "prod")]
     [string]$Env = "dev",
     [string]$EnvFile = "",
-    [string]$OutputDir = ".\backups"
+    [string]$OutputDir = ".\backups",
+    [ValidatePattern("^[a-z0-9][a-z0-9_-]*$")]
+    [string]$ProjectName = ""
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
 $composeArgs = @("compose")
+if ($ProjectName) {
+    $composeArgs += @("--project-name", $ProjectName)
+}
 if ($Env -eq "prod") {
     if (-not $EnvFile) { $EnvFile = ".env.prod" }
     $composeArgs += @("-f", "compose.yaml", "-f", "compose.prod.yaml", "--env-file", $EnvFile)
@@ -18,7 +23,8 @@ if ($Env -eq "prod") {
 
 $timestamp = Get-Date -Format "yyyyMMdd-HHmmss"
 New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
-$destPath = Join-Path (Resolve-Path $OutputDir).Path "posrest-$Env-$timestamp.dump"
+$backupLabel = if ($ProjectName) { $ProjectName } else { "posrest-$Env" }
+$destPath = Join-Path (Resolve-Path $OutputDir).Path "$backupLabel-$timestamp.dump"
 $containerDump = "/tmp/posrest-$Env-$timestamp.dump"
 
 $stopwatch = [System.Diagnostics.Stopwatch]::StartNew()

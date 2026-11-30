@@ -31,3 +31,13 @@ Comprobaciones ejecutadas el 28 de noviembre de 2026 en Windows (PowerShell `5.1
 
 - Se eliminó la opción redundante `"options": "-c timezone=America/Mexico_City"` en `backend/config/settings/base.py` (que era sobrescrita por Django) y se configuró directamente `"TIME_ZONE": TIME_ZONE` (`America/Mexico_City`) en `DATABASES["default"]`, manteniendo `USE_TZ = True` y `TZ`/`PGTZ` en `America/Mexico_City` ([ADR-0003](../adr/0003-despliegue-windows-y-entornos.md)).
 - **Verificación en vivo (30 de noviembre de 2026):** `DJANGO_TZ: America/Mexico_City`, `DB_TZ: America/Mexico_City`, `PG_SESSION_TZ: America/Mexico_City`, `SELECT now()` devolvió `2026-11-30T14:43:18.487697-06:00`, medianoche local `2026-11-28T23:30:00-06:00` (`OP_DATE: 2026-11-28`), `manage.py check` 0 incidencias, `manage.py test apps.accounts` 12/12 aprobadas (`1.003s`), `check --deploy` 0 errores (solo aviso esperado `security.W004` por HSTS) y `ruff check .` `All checks passed!`.
+
+## Correcciones de la revisión independiente del 30 de noviembre de 2026
+
+| Hallazgo | Corrección y resultado |
+| --- | --- |
+| Arranque limpio con archivo de modo `0644` | Solo producción monta el inicializador. El subshell evita que sus opciones o terminación afecten al entrypoint. Desarrollo arrancó desde un volumen vacío. Una prueba adicional con PostgreSQL 17.12 forzó el modo `0644` en producción y confirmó el arranque definitivo y la creación de ambos roles. |
+| Nombre de base de datos | `docker compose --profile ops config` resolvió el mismo `POSTGRES_DB` de prueba en `db`, `web` y `migrate`. Sin esa variable, la validación falló con el mensaje esperado. Se conservaron los nombres de proyectos, servicios y volúmenes. |
+| Respaldo desde un proyecto explícito | En PowerShell 7.6.9 se probó `backup-db.ps1 -ProjectName` contra un proyecto desechable con otro proyecto en la variable de entorno. El archivo se nombró con el proyecto de origen y se restauró en una base temporal con diez tablas y una cuenta de muestra. Un archivo inválido fue rechazado. |
+
+En la prueba integrada, ambos entornos arrancaron simultáneamente y desarrollo permaneció disponible al detener producción de prueba. La credencial de aplicación hizo DML y PostgreSQL rechazó su intento de DDL. Se comprobó la fecha operativa a ambos lados de la medianoche local. Con las correcciones de cuentas en la copia de pruebas, pasaron Ruff, `manage.py check`, `makemigrations --check --dry-run` y las 21 pruebas en PostgreSQL. Solo se eliminaron recursos temporales de la verificación. Queda pendiente la validación de HTTPS, estáticos y arranque desatendido en el servidor del cliente.

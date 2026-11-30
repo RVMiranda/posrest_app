@@ -6,12 +6,13 @@ Desarrollo y producción comparten la base [compose.yaml](../../compose.yaml), p
 | --- | --- | --- |
 | Archivos Compose | `compose.yaml` + `compose.override.yaml` (automático) | `compose.yaml` + `compose.prod.yaml` (explícito) |
 | Archivo de entorno | `.env` (plantilla [.env.example](../../.env.example)) | `.env.prod` (plantilla [.env.prod.example](../../.env.prod.example)) |
+| Base de datos | `posrest` por defecto | `POSTGRES_DB` obligatorio, `posrest_prod` en la plantilla |
 | Volumen PostgreSQL | `posrest-dev_postgres_data_dev` | `posrest-prod_postgres_data_prod` |
 | Puerto local por defecto | `127.0.0.1:8000` (`POSREST_PORT`) | `127.0.0.1:8001` (`POSREST_PROD_PORT`) |
 | Imagen / WSGI | `posrest-web:dev` (`runserver`) | `posrest-web:prod` (`gunicorn`) |
 | Roles PostgreSQL | `POSTGRES_USER` (desarrollo) | Separados: `bootstrap`, `migrator` (DDL) y `app` (sin DDL) |
 
-> **Nota sobre volumen heredado:** si el equipo ya tenía un entorno previo bajo el proyecto `posrest-app` (`posrest-app_postgres_data`), ese volumen no se elimina automáticamente. Detén el proyecto anterior (`docker compose -p posrest-app stop`) antes de levantar `posrest-dev` en el puerto `8000`, o respalda sus datos con [respaldos-y-restauracion.md](respaldos-y-restauracion.md) si deseas migrarlos.
+> Si necesitas conservar los datos de `posrest-app_postgres_data`, respalda primero el [proyecto anterior](respaldos-y-restauracion.md#respaldo-del-proyecto-anterior-posrest-app) mientras su base esté activa. Antes de levantar `posrest-dev` en el puerto `8000`, detén el proyecto anterior con `docker compose -p posrest-app stop`. El volumen anterior conserva su nombre y sus datos.
 
 ## 1. Desarrollo (`posrest-dev`)
 
@@ -25,11 +26,11 @@ docker compose exec web python manage.py check
 
 ## 2. Producción (`posrest-prod`) con separación de credenciales PostgreSQL
 
-1. Crea `.env.prod` a partir de [.env.prod.example](../../.env.prod.example) con contraseñas únicas y distintas para:
+1. Crea `.env.prod` a partir de [.env.prod.example](../../.env.prod.example). Define `POSTGRES_DB` una vez para `db`, `web` y `migrate`. Compose rechaza un valor vacío o ausente. Usa contraseñas únicas y distintas para:
    - `POSTGRES_USER` / `POSTGRES_PASSWORD`: inicialización de PostgreSQL y respaldos.
    - `POSTGRES_MIGRATOR_USER` / `POSTGRES_MIGRATOR_PASSWORD`: migraciones DDL (`migrate`).
    - `POSTGRES_APP_USER` / `POSTGRES_APP_PASSWORD`: ejecución cotidiana de Django (`web`), **sin permisos DDL** (`CREATE`/`ALTER`/`DROP` rechazados).
-2. Al inicializar un volumen nuevo, [infra/postgres/init-roles.sh](../../infra/postgres/init-roles.sh) crea y sincroniza automáticamente ambos roles con `ALTER DEFAULT PRIVILEGES` para que cada tabla creada por `migrator` otorgue `SELECT, INSERT, UPDATE, DELETE` a `app`.
+2. Compose monta [infra/postgres/init-roles.sh](../../infra/postgres/init-roles.sh) solo en producción. Al inicializar un volumen nuevo, el script crea y sincroniza automáticamente ambos roles con `ALTER DEFAULT PRIVILEGES` para que cada tabla creada por `migrator` otorgue `SELECT, INSERT, UPDATE, DELETE` a `app`.
 3. Comandos explícitos de producción:
 
 ```powershell
@@ -40,7 +41,7 @@ docker compose -f compose.yaml -f compose.prod.yaml --env-file .env.prod config 
 docker compose -f compose.yaml -f compose.prod.yaml --env-file .env.prod up -d db --wait
 
 # Aplicar migraciones con la credencial dedicada (migrator)
-docker compose -f compose.yaml -f compose.prod.yaml --env-file .env.prod --profile ops run --rm migrate
+docker compose -f compose.yaml -f compose.prod.yaml --env-file .env.prod --profile ops run --rm --build migrate
 
 # Levantar aplicación web con la credencial cotidiana (app, sin DDL)
 docker compose -f compose.yaml -f compose.prod.yaml --env-file .env.prod up -d --build --wait web
