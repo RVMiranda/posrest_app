@@ -6,8 +6,8 @@ Estas reglas aplican a todo el equipo (desarrolladores en Windows y macOS, Codex
 
 | Rama | Propósito | Reglas |
 | --- | --- | --- |
-| `main` | Versión final y estable lista para producción. *(Si más adelante se requiere una rama `production` separada, se decidirá mediante ADR).* | Protegida. Sin push directo ni force-push. Solo recibe cambios mediante Pull Request aprobado desde `develop` (o `hotfix/*` en emergencias). |
-| `develop` | Rama de desarrollo segura. Contiene únicamente cambios revisados y probados, seguros para hacer `pull` por cualquier integrante del equipo. | Protegida. Sin push directo. Recibe cambios mediante Pull Request aprobado desde ramas de feature, fase o arreglo. |
+| `main` | Versión final y estable lista para producción. *(Si más adelante se requiere una rama `production` separada, se decidirá mediante ADR).* | Protegida. Sin push directo ni force-push. Recibe cambios mediante Pull Request desde `develop` (o `hotfix/*` en emergencias), conforme a la regla de revisión vigente. |
+| `develop` | Rama de desarrollo segura. Contiene únicamente cambios revisados y probados, seguros para hacer `pull` por cualquier integrante del equipo. | Protegida. Sin push directo. Recibe cambios mediante Pull Request desde ramas de feature, fase o arreglo, conforme a la regla de revisión vigente. |
 | `feat/<area>-<resumen>` o `phase/<n>-<nombre>` | Desarrollo de una nueva funcionalidad o fase. | Se permite push constante para revisión continua y respaldo. Se integra en `develop` mediante PR cuando pasa pruebas y revisión. |
 | `fix/<area>-<resumen>` | Corrección de errores o ajustes de una característica en desarrollo. | Sale de `develop` y regresa a `develop` por PR. |
 | `hotfix/<resumen>` | Corrección urgente sobre producción (`main`). | Sale de `main` y se integra por PR a `main` y luego a `develop`. |
@@ -38,7 +38,7 @@ Estas reglas aplican a todo el equipo (desarrolladores en Windows y macOS, Codex
 
 - Usar la plantilla [.github/PULL_REQUEST_TEMPLATE.md](../../.github/PULL_REQUEST_TEMPLATE.md).
 - Mantener PR pequeños y enfocados en un solo objetivo.
-- Todo PR hacia `develop` o `main` requiere revisión de otra persona y evidencia de pruebas ejecutadas en PostgreSQL.
+- Todo PR hacia `develop` o `main` requiere evidencia de pruebas ejecutadas en PostgreSQL. La regla habitual exige una aprobación de otra persona. El PM retiró temporalmente la aprobación obligatoria mientras se incorporan los colaboradores. Los PR y la resolución de conversaciones siguen siendo obligatorios.
 - Si dos ramas agregan migraciones en la misma app, coordinar el orden con el responsable antes de hacer merge y verificar `python manage.py makemigrations --check --dry-run`.
 - Los agentes (Codex y Antigravity) **no hacen commits, merges ni push** sin autorización expresa del PM.
 
@@ -59,8 +59,8 @@ git config --global core.autocrlf false   # Windows (deja el control a .gitattri
 git config --global fetch.prune true
 ```
 
-## 5. Protección sugerida en GitHub (requiere aprobación del PM)
+## 5. Protección de ramas y CI en GitHub
 
-Cuando el PM autorice configurar el repositorio remoto en GitHub:
-1. Proteger `main` y `develop`: exigir Pull Request, mínimo 1 aprobación, descartar aprobaciones obsoletas tras nuevos pushes y bloquear force-push/eliminación.
-2. Activar CI (GitHub Actions) para ejecutar `ruff check`, `manage.py check`, `makemigrations --check --dry-run` y pruebas contra PostgreSQL en cada PR.
+- `main` y `develop` exigen PR, conversaciones resueltas y un merge commit para conservar los commits originales. Se bloquean el push directo, el force-push y la eliminación.
+- Restablecer la aprobación obligatoria cuando el PM confirme los colaboradores. La regla puede descartar aprobaciones obsoletas al publicar cambios.
+- La CI de GitHub Actions ejecuta Ruff, comprobaciones de Django y pruebas en PostgreSQL. También valida que Compose pueda resolver ambos entornos con valores de prueba. Antes de exigir un chequeo en la protección de ramas, comprobar que los PR pendientes pueden ejecutarlo.
