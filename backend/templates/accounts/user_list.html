@@ -24,6 +24,9 @@
         <td>{% if item.has_pin %}Configurado{% else %}Sin PIN{% endif %}</td>
         <td>{% if item.is_active %}Activo{% else %}Baja{% endif %}</td>
         <td>
+          {% if can_change_user_roles and item.pk != user.pk and not item.is_superuser %}
+          <a class="btn btn-secondary" href="{% url 'accounts:user_change_role' item.pk %}">Cambiar rol</a>
+          {% endif %}
           {% if item.is_active and item.pk != user.pk %}
             {% if user.is_admin_role or not item.is_admin_role %}
             <form method="post" action="{% url 'accounts:user_deactivate' item.pk %}">

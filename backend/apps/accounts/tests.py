@@ -1,7 +1,12 @@
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+from unittest.mock import patch
+
+from django.contrib.auth.models import Group, Permission
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.management import call_command
-from django.db import IntegrityError, transaction
-from django.test import TestCase
+from django.db import IntegrityError, connections, transaction
+from django.test import Client, TestCase, TransactionTestCase
 from django.urls import reverse
 
 from .models import User
@@ -34,6 +39,11 @@ class UserModelAndConstraintsTests(TestCase):
         with self.assertRaises(IntegrityError):
             with transaction.atomic():
                 User.objects.filter(pk=waiter.pk).update(is_staff=True)
+
+    def test_database_constraint_blocks_unknown_role(self):
+        waiter = User.objects.create_user(username="invalid_role")
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            User.objects.filter(pk=waiter.pk).update(role="unknown")
 
     def test_optional_pin_hashing_and_validation(self):
         waiter = User.objects.create_user(
@@ -86,13 +96,15 @@ class AccountsAuthorizationAndAuditTests(TestCase):
 
     def test_manager_can_create_and_deactivate_waiter_with_audit_logs(self):
         with self.assertLogs("posrest.audit", level="INFO") as captured:
-            created = create_managed_user(
-                actor=self.manager,
-                username="mesero_nuevo",
-                password="Str0ngPassword!2026",
-                role=User.Role.WAITER,
-            )
-            deactivate_managed_user(actor=self.manager, target_id=created.pk)
+            with self.captureOnCommitCallbacks(execute=True):
+                created = create_managed_user(
+                    actor=self.manager,
+                    username="mesero_nuevo",
+                    password="Str0ngPassword!2026",
+                    role=User.Role.WAITER,
+                )
+                deactivate_managed_user(actor=self.manager, target_id=created.pk)
+                self.assertEqual(captured.output, [])
 
         created.refresh_from_db()
         self.assertFalse(created.is_active)
@@ -100,6 +112,41 @@ class AccountsAuthorizationAndAuditTests(TestCase):
         joined = "\n".join(captured.output)
         self.assertIn("user_created", joined)
         self.assertIn("user_deactivated", joined)
+
+    def test_rolled_back_mutations_do_not_log_success(self):
+        with (
+            self.assertNoLogs("posrest.audit", level="INFO"),
+            self.captureOnCommitCallbacks(execute=True),
+            transaction.atomic(),
+        ):
+            created = create_managed_user(
+                actor=self.admin,
+                username="rolled_back",
+                password="Str0ngPassword!2026",
+                role=User.Role.WAITER,
+            )
+            deactivate_managed_user(actor=self.admin, target_id=self.waiter.pk)
+            change_user_role(actor=self.admin, target_id=self.manager.pk, new_role=User.Role.WAITER)
+            transaction.set_rollback(True)
+
+        self.assertFalse(User.objects.filter(pk=created.pk).exists())
+        self.waiter.refresh_from_db()
+        self.manager.refresh_from_db()
+        self.assertTrue(self.waiter.is_active)
+        self.assertEqual(self.manager.role, User.Role.MANAGER)
+
+    def test_unrelated_integrity_error_is_not_a_duplicate_username_error(self):
+        with (
+            patch.object(User, "save", side_effect=IntegrityError("unexpected constraint")),
+            self.assertRaises(IntegrityError),
+        ):
+            create_managed_user(
+                actor=self.admin,
+                username="unexpected_failure",
+                password="Str0ngPassword!2026",
+                role=User.Role.WAITER,
+            )
+        self.assertFalse(User.objects.filter(username="unexpected_failure").exists())
 
     def test_manager_cannot_create_promote_or_deactivate_admin(self):
         with self.assertLogs("posrest.audit", level="WARNING"):
@@ -149,8 +196,32 @@ class AccountsAuthorizationAndAuditTests(TestCase):
             )
 
     def test_sync_roles_management_command_is_idempotent(self):
+        expected = {
+            "Administrador": {"assign_admin_role", "manage_staff_users"},
+            "Gerente": {"manage_staff_users"},
+            "Mesero": set(),
+        }
+        # An empty role catalog represents a fresh installation after migrations.
+        separate_group = Group.objects.create(name="Personal")
+        self.manager.groups.set([separate_group])
+        Group.objects.filter(name__in=expected).delete()
+
+        def permissions_by_group():
+            return {
+                group.name: {permission.codename for permission in group.permissions.all()}
+                for group in Group.objects.filter(name__in=expected).prefetch_related("permissions")
+            }
+
         call_command("sync_roles")
+        self.assertEqual(permissions_by_group(), expected)
+        first_ids = dict(Group.objects.filter(name__in=expected).values_list("name", "pk"))
         call_command("sync_roles")
+        self.assertEqual(permissions_by_group(), expected)
+        self.assertEqual(
+            dict(Group.objects.filter(name__in=expected).values_list("name", "pk")),
+            first_ids,
+        )
+        self.assertTrue(self.manager.groups.filter(pk=separate_group.pk).exists())
 
 
 class AccountsViewsAndAdminAccessTests(TestCase):
@@ -191,6 +262,82 @@ class AccountsViewsAndAdminAccessTests(TestCase):
         response = self.client.get(reverse("accounts:user_list"))
         self.assertEqual(response.status_code, 403)
 
+    def test_admin_can_consult_users_but_cannot_mutate_users_or_groups_in_admin(self):
+        group = Group.objects.get(name="Gerente")
+        self.client.force_login(self.admin)
+        for kind, pk in (("accounts_user", self.manager.pk), ("auth_group", group.pk)):
+            detail = reverse(f"admin:{kind}_change", args=[pk])
+            with self.subTest(kind=kind):
+                self.assertEqual(self.client.get(detail).status_code, 200)
+                self.assertEqual(self.client.post(detail, {}).status_code, 403)
+                self.assertEqual(self.client.get(reverse(f"admin:{kind}_add")).status_code, 403)
+                delete = reverse(f"admin:{kind}_delete", args=[pk])
+                self.assertEqual(self.client.get(delete).status_code, 403)
+
+        password = reverse("admin:auth_user_password_change", args=[self.manager.pk])
+        self.assertEqual(self.client.get(password).status_code, 403)
+
+        secondary = create_managed_user(
+            actor=self.admin,
+            username="admin_consult",
+            password=self.password,
+            role=User.Role.ADMIN,
+        )
+        self.client.force_login(secondary)
+        self.assertEqual(self.client.get(reverse("admin:accounts_user_changelist")).status_code, 200)
+
+    def test_operational_role_change_removes_old_role_permissions(self):
+        separate_group = Group.objects.create(name="Personal")
+        separate_group.permissions.add(
+            Permission.objects.get(content_type__app_label="auth", codename="view_group")
+        )
+        self.manager.groups.add(separate_group)
+        role_url = reverse("accounts:user_change_role", args=[self.manager.pk])
+        self.client.force_login(self.manager)
+        self.assertEqual(self.client.get(reverse("accounts:user_list")).status_code, 200)
+        self.assertEqual(self.client.post(role_url, {"role": User.Role.ADMIN}).status_code, 403)
+
+        self.client.force_login(self.admin)
+        self.assertContains(self.client.get(role_url), "Cambiar rol")
+        with self.assertLogs("posrest.audit", level="INFO") as captured:
+            with self.captureOnCommitCallbacks(execute=True):
+                response = self.client.post(role_url, {"role": User.Role.WAITER})
+        self.assertRedirects(response, reverse("accounts:user_list"))
+        self.assertIn("user_role_changed", "\n".join(captured.output))
+
+        updated_manager = User.objects.get(pk=self.manager.pk)
+        self.assertEqual(updated_manager.role, User.Role.WAITER)
+        self.assertEqual(
+            set(updated_manager.groups.values_list("name", flat=True)),
+            {"Mesero", "Personal"},
+        )
+        self.assertTrue(updated_manager.has_perm("auth.view_group"))
+        self.assertFalse(updated_manager.has_perm("accounts.manage_staff_users"))
+        self.client.force_login(updated_manager)
+        self.assertEqual(self.client.get(reverse("accounts:user_list")).status_code, 403)
+
+    def test_waiter_with_a_stale_manager_group_is_denied(self):
+        self.waiter.groups.add(Group.objects.get(name="Gerente"))
+        self.client.force_login(self.waiter)
+        self.assertEqual(self.client.get(reverse("accounts:user_list")).status_code, 403)
+
+    def test_deactivate_unknown_user_returns_not_found(self):
+        self.client.force_login(self.manager)
+        response = self.client.post(reverse("accounts:user_deactivate", args=[0]))
+        self.assertEqual(response.status_code, 404)
+
+    def test_manager_can_deactivate_waiter_from_operational_panel(self):
+        self.client.force_login(self.manager)
+        url = reverse("accounts:user_deactivate", args=[self.waiter.pk])
+        with self.assertLogs("posrest.audit", level="INFO") as captured:
+            with self.captureOnCommitCallbacks(execute=True):
+                response = self.client.post(url)
+
+        self.assertRedirects(response, reverse("accounts:user_list"))
+        self.waiter.refresh_from_db()
+        self.assertFalse(self.waiter.is_active)
+        self.assertIn("user_deactivated", "\n".join(captured.output))
+
     def test_manager_forged_post_for_admin_role_gets_403(self):
         self.client.force_login(self.manager)
         response = self.client.post(
@@ -213,3 +360,38 @@ class AccountsViewsAndAdminAccessTests(TestCase):
 
         logout_response = self.client.post(reverse("accounts:logout"))
         self.assertRedirects(logout_response, reverse("accounts:login"))
+
+
+class ConcurrentUserCreationTests(TransactionTestCase):
+    def test_duplicate_simultaneous_posts_create_one_account(self):
+        admin = User.objects.create_superuser(username="concurrent_admin")
+        original_save = User.save
+        both_validated = Barrier(2, timeout=10)
+        url = reverse("accounts:user_list")
+        data = {
+            "username": "concurrent_waiter",
+            "password": "Str0ngPassword!2026",
+            "role": User.Role.WAITER,
+        }
+
+        def wait_after_validation(user, *args, **kwargs):
+            if user.username == data["username"] and user.pk is None:
+                both_validated.wait()
+            return original_save(user, *args, **kwargs)
+
+        def submit_user():
+            try:
+                client = Client()
+                client.force_login(User.objects.get(pk=admin.pk))
+                return client.post(url, data)
+            finally:
+                connections.close_all()
+
+        with patch.object(User, "save", wait_after_validation), ThreadPoolExecutor(2) as pool:
+            submissions = [pool.submit(submit_user) for _ in range(2)]
+            responses = [submission.result(timeout=20) for submission in submissions]
+
+        responses.sort(key=lambda response: response.status_code)
+        self.assertContains(responses[0], "Ya existe un usuario con ese nombre.")
+        self.assertEqual(responses[1].status_code, 302)
+        self.assertEqual(User.objects.filter(username=data["username"]).count(), 1)

@@ -1,13 +1,16 @@
 import logging
+from functools import partial
 
 from django.contrib.auth.models import Group, Permission
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import transaction
+from django.db import IntegrityError, transaction
+from psycopg.errors import UniqueViolation
 
 from .models import User
 
 audit_logger = logging.getLogger("posrest.audit")
+USERNAME_UNIQUE_CONSTRAINT = "accounts_user_username_key"
 
 ROLE_GROUP_NAMES = {
     User.Role.ADMIN: "Administrador",
@@ -43,10 +46,31 @@ def _assign_role_group(user: User, role: str) -> None:
     user.groups.add(groups[role])
 
 
+def can_manage_users(actor: User) -> bool:
+    return bool(
+        actor.is_authenticated
+        and actor.is_active
+        and (
+            actor.is_admin_role
+            or (actor.role == User.Role.MANAGER and actor.has_perm("accounts.manage_staff_users"))
+        )
+    )
+
+
+def can_change_user_roles(actor: User | None) -> bool:
+    return bool(
+        actor
+        and actor.is_authenticated
+        and actor.is_active
+        and actor.is_admin_role
+        and actor.has_perm("accounts.assign_admin_role")
+    )
+
+
 def _require_user_manager(actor: User) -> None:
     if not actor or not actor.is_authenticated or not actor.is_active:
         raise PermissionDenied("Se requiere un usuario autenticado y activo.")
-    if not (actor.is_admin_role or actor.has_perm("accounts.manage_staff_users")):
+    if not can_manage_users(actor):
         audit_logger.warning(
             "user_management_denied actor=%s role=%s",
             actor.username,
@@ -55,15 +79,15 @@ def _require_user_manager(actor: User) -> None:
         raise PermissionDenied("No tienes permiso para administrar usuarios.")
 
 
-def _require_admin_assigner(actor: User, action: str) -> None:
-    if not (actor.is_admin_role and (actor.is_superuser or actor.has_perm("accounts.assign_admin_role"))):
+def require_user_role_manager(actor: User, *, action: str) -> None:
+    if not can_change_user_roles(actor):
         audit_logger.warning(
             "admin_privilege_escalation_blocked actor=%s role=%s action=%s",
-            actor.username,
-            actor.role,
+            getattr(actor, "username", ""),
+            getattr(actor, "role", ""),
             action,
         )
-        raise PermissionDenied("Solo un administrador puede asignar o modificar el rol de administrador.")
+        raise PermissionDenied("Solo un administrador autorizado puede administrar roles de usuario.")
 
 
 @transaction.atomic
@@ -84,7 +108,7 @@ def create_managed_user(
         raise ValidationError("Rol de usuario inválido.")
 
     if role == User.Role.ADMIN:
-        _require_admin_assigner(actor, action="create_admin")
+        require_user_role_manager(actor, action="create_admin")
 
     user = User(
         username=username.strip(),
@@ -100,15 +124,29 @@ def create_managed_user(
     if raw_pin:
         user.set_pin(raw_pin)
     user.full_clean()
-    user.save()
+    try:
+        with transaction.atomic():
+            user.save()
+    except IntegrityError as exc:
+        cause = exc.__cause__
+        if (
+            isinstance(cause, UniqueViolation)
+            and cause.diag.table_name == User._meta.db_table
+            and cause.diag.constraint_name == USERNAME_UNIQUE_CONSTRAINT
+        ):
+            raise ValidationError("Ya existe un usuario con ese nombre.", code="unique") from exc
+        raise
     _assign_role_group(user, role)
 
-    audit_logger.info(
-        "user_created actor=%s target=%s role=%s has_pin=%s",
-        actor.username,
-        user.username,
-        user.role,
-        user.has_pin,
+    transaction.on_commit(
+        partial(
+            audit_logger.info,
+            "user_created actor=%s target=%s role=%s has_pin=%s",
+            actor.username,
+            user.username,
+            user.role,
+            user.has_pin,
+        )
     )
     return user
 
@@ -122,44 +160,51 @@ def deactivate_managed_user(*, actor: User, target_id: int) -> User:
         raise ValidationError("No puedes desactivar tu propia cuenta.")
 
     if target.is_admin_role:
-        _require_admin_assigner(actor, action="deactivate_admin")
+        require_user_role_manager(actor, action="deactivate_admin")
 
     if target.is_active:
         target.is_active = False
         target.save(update_fields=["is_active", "updated_at"])
-        audit_logger.info(
-            "user_deactivated actor=%s target=%s role=%s",
-            actor.username,
-            target.username,
-            target.role,
+        transaction.on_commit(
+            partial(
+                audit_logger.info,
+                "user_deactivated actor=%s target=%s role=%s",
+                actor.username,
+                target.username,
+                target.role,
+            )
         )
     return target
 
 
 @transaction.atomic
 def change_user_role(*, actor: User, target_id: int, new_role: str) -> User:
-    _require_user_manager(actor)
+    require_user_role_manager(actor, action="change_user_role")
 
     if new_role not in User.Role.values:
         raise ValidationError("Rol de usuario inválido.")
 
     target = User.objects.select_for_update().get(pk=target_id)
-    if target.is_admin_role or new_role == User.Role.ADMIN:
-        _require_admin_assigner(actor, action="change_admin_role")
-
     old_role = target.role
+    if old_role == new_role:
+        return target
+    if target.pk == actor.pk or target.is_superuser:
+        raise ValidationError("El rol de esta cuenta no se puede cambiar.")
+
     target.role = new_role
-    if not target.is_superuser:
-        target.is_staff = new_role == User.Role.ADMIN
+    target.is_staff = new_role == User.Role.ADMIN
     target.full_clean()
     target.save(update_fields=["role", "is_staff", "updated_at"])
     _assign_role_group(target, new_role)
 
-    audit_logger.info(
-        "user_role_changed actor=%s target=%s old_role=%s new_role=%s",
-        actor.username,
-        target.username,
-        old_role,
-        new_role,
+    transaction.on_commit(
+        partial(
+            audit_logger.info,
+            "user_role_changed actor=%s target=%s old_role=%s new_role=%s",
+            actor.username,
+            target.username,
+            old_role,
+            new_role,
+        )
     )
     return target

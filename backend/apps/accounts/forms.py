@@ -42,3 +42,7 @@ class ManagedUserCreateForm(forms.Form):
             self.fields["role"].choices = [
                 choice for choice in User.Role.choices if choice[0] != User.Role.ADMIN
             ]
+
+
+class ManagedUserRoleForm(forms.Form):
+    role = forms.ChoiceField(label="Rol", choices=User.Role.choices)
