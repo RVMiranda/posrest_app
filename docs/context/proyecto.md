@@ -8,14 +8,17 @@ El código (apps, modelos, campos) usa inglés; la interfaz y la documentación 
 
 ## Estado actual (handoff)
 
-- **Base de entornos y gobierno disponible:** `requirements/{base,dev,prod}.txt`, configuraciones Compose de desarrollo y producción, `docs/adr/` y `docs/operations/`. El aislamiento de datos y credenciales sigue en el [plan de corrección](../plans/fix-fase-1-fundamentos.md).
-- **Primera app implementada y verificada (`backend/apps/accounts`):** `AUTH_USER_MODEL = "accounts.User"`, roles iniciales (`admin`, `manager`, `waiter`), campo opcional `pin_hash` (4–6 dígitos con hash), restricciones `CheckConstraint` en PostgreSQL, Django Admin exclusivo para `Administrador`, auditoría en `posrest.audit`, migración inicial `0001_initial.py` aplicada y 12 pruebas aprobadas ([reporte](../reports/fase-1-accounts.md)).
-- **Git:** rama `main` contiene la base del proyecto y `develop` integra los módulos verificados (`apps/accounts`). Reglas de ramas (`main`, `develop`, `feat/*`, `phase/*`, `fix/*`), commits en español y compatibilidad Windows/macOS documentadas en [git-y-github.md](../rules/git-y-github.md).
-- **Siguiente objetivo:** cerrar definiciones de negocio con el cliente para iniciar Fase 2 (`mesa → orden → comanda`). Ver [plan de Fase 1](../plans/fase-1-fundamentos.md).
+- **Base de entornos y gobierno lista:** `requirements/{base,dev,prod}.txt`, configuraciones Compose aisladas (`posrest-dev` / `posrest-prod`), roles mínimos en PostgreSQL, respaldos binarios en PowerShell, CI en PostgreSQL, `docs/adr/` y `docs/operations/`.
+- **Primera app implementada y verificada (`backend/apps/accounts`):** `AUTH_USER_MODEL = "accounts.User"`, roles iniciales (`admin`, `manager`, `waiter`), campo opcional `pin_hash` (4–6 dígitos con hash), restricciones `CheckConstraint` en PostgreSQL, Django Admin exclusivo para `Administrador`, auditoría en `posrest.audit`, migración inicial `0001_initial.py` aplicada y pruebas aprobadas en PostgreSQL ([reportes de Fase 1](../reports/fase-1/README.md)).
+- **Git:** rama `main` contiene la base del proyecto y `develop` integra Fase 1 completa (PRs #1, #2 y #3). Reglas de ramas (`main`, `develop`, `feat/*`, `phase/*`, `fix/*`), commits en español y compatibilidad Windows/macOS documentadas en [git-y-github.md](../rules/git-y-github.md).
+- **Siguiente objetivo (orden de menor acoplamiento a integración):**
+  1. [Fase 2 — Auditoría (`apps/audit`)](../plans/fase-2-auditoria.md)
+  2. [Fase 3 — Catálogos (`apps/tables`, `apps/menu` + assets locales)](../plans/fase-3-catalogos.md)
+  3. [Fase 4 — Órdenes, comandas, excepciones y cobros (`apps/orders`)](../plans/fase-4-ordenes-y-cobros.md)
 - **Cobros:** el cliente confirmó que el mesero puede cobrar una cuenta abierta. El alcance actual opera sin un rol específico de caja, que se podrá evaluar más adelante.
 
 ## Pendientes con el cliente / PM
 
 - Confirmar versión y edición de Windows, hardware, red y periféricos (y separación de red operativa e invitados).
-- Validar con el cliente los detalles del primer flujo (`mesa → orden → comanda`), el uso y longitud del PIN por acción en estaciones compartidas, el rol de cocinero y el alcance y las transiciones del cobro por meseros. Ver [roles e integridad](../requirements/roles-e-integridad.md).
+- Validar con el cliente la impresora y su flujo de confirmación, el alcance por mesa u orden, la autorización de cancelaciones y las transiciones de cierre y cobro. Confirmar el uso y longitud del PIN en estaciones compartidas. Ver [órdenes, comandas y cobro](../requirements/ordenes-y-comandas.md).
 - Acordar pérdida máxima de datos (RPO), tiempo objetivo de recuperación (RTO) y destino externo cifrado para respaldos.

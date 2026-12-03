@@ -10,6 +10,8 @@
 
 El cliente confirmó el 28 de noviembre de 2026 que el mesero puede registrar el cobro de una cuenta abierta. El alcance actual prescinde de un rol específico de caja. Un futuro rol `Cajero` requerirá una definición nueva de permisos.
 
+En la actualización del 2 de diciembre, el cliente confirmó que cocina recibe un ticket físico y que el mesero registra las entregas. La operación inicial carece de un rol de cocinero. El [flujo de órdenes y comandas](ordenes-y-comandas.md) recoge la propuesta del PM de cerrar la orden para proceder al cobro y la decisión pendiente sobre si ese cierre será obligatorio.
+
 ## Seguridad en estaciones y auditoría
 
 - Para evitar suplantaciones en estaciones compartidas, está en evaluación operar con sesión abierta en terminal y solicitar una **clave numérica (PIN de 4 o 6 dígitos)** al ejecutar operaciones sensibles o de captura para identificar con certeza al mesero responsable.
@@ -17,10 +19,9 @@ El cliente confirmó el 28 de noviembre de 2026 que el mesero puede registrar el
 
 ## Pendientes con el cliente
 
-- Confirmar el rol de cocinero, sus acciones y su acceso a datos.
 - Confirmar si se utilizará PIN de 4 o 6 dígitos por operación en estaciones compartidas.
 - Precisar quién ejecuta altas y bajas autorizadas, qué significa una baja, y cómo se crea el primer administrador.
-- Determinar quién puede modificar una orden después de enviar una comanda y si cerrar la cuenta impide ediciones o permite reabrirla. Confirmar si cocina usa pantalla, impresión o ambas.
+- Validar las excepciones para retirar entradas ya enviadas o entregadas, el procedimiento de impresión y la reapertura de una orden cerrada. Ver [órdenes, comandas y cobro](ordenes-y-comandas.md).
 - Acordar el alcance por mesa u orden de los permisos del mesero y los permisos del gerente sobre información sensible de personal y nómina.
 - Precisar qué cuentas abiertas puede cobrar cada mesero, cómo se relacionan el cierre para cobro y el registro del pago, y cuál es el estado resultante. Validar medios de pago y tratamiento de pagos divididos, anulaciones y devoluciones antes de implementarlos.
 
@@ -30,4 +31,4 @@ El cliente confirmó el 28 de noviembre de 2026 que el mesero puede registrar el
 - Si falla una operación a mitad de una transacción, los cambios de base de datos que forman parte de ella se revierten juntos.
 - Dos estaciones que editan la misma orden conservan los cambios compatibles o reciben un conflicto explícito. La prueba se hace con conexiones independientes a PostgreSQL.
 - Repetir la misma solicitud de envío de comanda produce un solo registro. Cuando exista impresión, la recuperación ante fallos o resultados inciertos se valida con reintentos controlados.
-- Un mesero autorizado puede registrar el pago de una cuenta abierta dentro del alcance que se acuerde. El permiso se verifica en servidor sin exigir un rol de caja. Una solicitud repetida para el mismo cobro genera un solo registro, incluso con solicitudes concurrentes. El cierre para cobro se prueba de acuerdo con la transición que se valide con el cliente.
+- El permiso del mesero para registrar pagos se verifica en servidor dentro del alcance acordado. Una solicitud repetida para el mismo cobro genera un solo registro, incluso con solicitudes concurrentes. La transición entre orden abierta, cierre y registro de un pago parcial o total se prueba según la regla que se valide con el cliente.
