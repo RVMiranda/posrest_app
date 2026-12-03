@@ -26,7 +26,9 @@ flowchart LR
   orders --> audit[apps/audit]
   orders --> accounts[apps/accounts]
   tables --> accounts
+  tables --> audit
   menu --> accounts
+  menu --> audit
   audit --> accounts
 ```
 
@@ -37,7 +39,7 @@ Al implementar estos dominios:
 - Los servicios coordinarán acciones con efectos sobre varios registros dentro de transacciones cortas.
 - PostgreSQL protegerá las invariantes mediante restricciones, bloqueos explícitos y claves de idempotencia contra duplicados o condiciones de carrera.
 - Los efectos externos (como impresión) contarán con reintentos controlados fuera de la transacción principal.
-- Las operaciones críticas emitirán registro de auditoría trazable (`posrest.audit` y almacenamiento auditable).
+- Las operaciones críticas que consuman `apps/audit` comparten transacción e instante con la bitácora de solo inserción en PostgreSQL. El logger `posrest.audit` emite el resumen después del commit. Ver [ADR-0004](../adr/0004-auditoria-persistente.md).
 
 ## Decisiones pendientes de despliegue
 

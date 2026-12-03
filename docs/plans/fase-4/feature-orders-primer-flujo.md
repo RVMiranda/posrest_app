@@ -35,4 +35,4 @@ Probar primero un ticket representativo con la impresora y la estación prevista
 
 ## Integración
 
-Mantener este plan en `phase/2-orders-flow`. Después de acordar el alcance, preparar PR cortos desde `develop` por entrega. Cada PR de implementación incluirá pruebas de autorización y estado. Las regresiones de concurrencia, rollback e idempotencia se comprobarán en PostgreSQL con conexiones independientes cuando corresponda.
+Después de acordar el alcance, preparar los PR secuenciales desde `develop` según el [plan maestro de Fase 4](../fase-4-ordenes-y-cobros.md). Cada PR de implementación incluirá pruebas de autorización y estado. Las regresiones de concurrencia, rollback e idempotencia se comprobarán en PostgreSQL con conexiones independientes cuando corresponda.

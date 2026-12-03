@@ -18,6 +18,8 @@ psql -v ON_ERROR_STOP=1 \
   -v migrator_pass="$POSTGRES_MIGRATOR_PASSWORD" \
   -v app_user="$POSTGRES_APP_USER" \
   -v app_pass="$POSTGRES_APP_PASSWORD" <<'EOSQL'
+BEGIN;
+
 SELECT format('CREATE ROLE %I LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD %L', :'migrator_user', :'migrator_pass')
 WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'migrator_user')\gexec
 
@@ -39,6 +41,8 @@ GRANT CONNECT ON DATABASE :"db_name" TO :"app_user";
 REVOKE CREATE ON SCHEMA public FROM :"app_user";
 GRANT USAGE ON SCHEMA public TO :"app_user";
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO :"app_user";
+SELECT format('REVOKE UPDATE, DELETE, TRUNCATE ON TABLE public.audit_auditevent FROM %I', :'app_user')
+WHERE to_regclass('public.audit_auditevent') IS NOT NULL\gexec
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO :"app_user";
 
 ALTER DEFAULT PRIVILEGES FOR ROLE :"migrator_user" IN SCHEMA public
@@ -50,6 +54,8 @@ ALTER DEFAULT PRIVILEGES FOR ROLE :"bootstrap_user" IN SCHEMA public
   GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO :"app_user";
 ALTER DEFAULT PRIVILEGES FOR ROLE :"bootstrap_user" IN SCHEMA public
   GRANT USAGE, SELECT ON SEQUENCES TO :"app_user";
+
+COMMIT;
 EOSQL
 
 echo "Least-privilege PostgreSQL roles synchronized."

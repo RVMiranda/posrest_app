@@ -47,7 +47,7 @@ Implementar el núcleo operativo `mesa → orden → comanda → entrega por ent
 - `emit_kitchen_ticket(*, actor, order_id, idempotency_key)` → en `transaction.atomic()` con `select_for_update()` sobre `Order`:
   - Si ya existe `KitchenTicket` con `(order_id, idempotency_key)`, devuelve esa misma comanda sin duplicar.
   - Selecciona únicamente las entradas `pending` sin `kitchen_ticket`.
-  - Crea `KitchenTicket`, enlaza las entradas y las pasa a `in_preparation`, registra `AuditEvent(action="ticket_emitted")`.
+  - Crea `KitchenTicket`, enlaza las entradas y las pasa a `in_preparation`, registra `ticket_emitted` mediante `record_audit_event` con la marca temporal de la emisión.
 - `mark_item_delivered(*, actor, item_id)` → exige `status=in_preparation`, pasa solo esa entrada a `delivered`, mantiene `Order.status=open`, audita `item_delivered`.
 
 ### Adaptador de impresión desacoplado (`backend/apps/orders/printing.py`)

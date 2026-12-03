@@ -16,6 +16,8 @@ def _env_list(name: str, default: str = "") -> list[str]:
 
 
 DEBUG = False
+AUDIT_REQUIRE_RUNTIME_DB_ROLE = True
+AUDIT_RUNTIME_DB_ROLE = os.environ.get("POSTGRES_AUDIT_RUNTIME_ROLE")
 
 ALLOWED_HOSTS = _env_list("DJANGO_ALLOWED_HOSTS")
 if not ALLOWED_HOSTS:

@@ -70,7 +70,7 @@ jobs:
   compose-config:
     name: Docker Compose
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     env:
       DJANGO_SECRET_KEY: posrest-ci-ephemeral-key-for-compose-validation
       DJANGO_ALLOWED_HOSTS: posrest-ci.invalid
@@ -90,3 +90,19 @@ jobs:
         run: docker compose --env-file /dev/null config --quiet
       - name: Validar Compose de producción
         run: docker compose --env-file /dev/null -f compose.yaml -f compose.prod.yaml --profile ops config --quiet
+      - name: Migrar y comprobar los roles reales de auditoría
+        run: |
+          compose=(docker compose -p posrest-ci-audit --env-file /dev/null -f compose.yaml -f compose.prod.yaml)
+          "${compose[@]}" up -d --wait db
+          "${compose[@]}" --profile ops run --rm --build migrate
+          verify_role() {
+            "${compose[@]}" run --rm --no-deps -T \
+              -e "POSREST_EXPECTED_AUDIT_MIGRATOR=$POSTGRES_MIGRATOR_USER" \
+              web python manage.py shell --no-imports < infra/postgres/verify-audit-runtime-role.py
+          }
+          verify_role
+          "${compose[@]}" exec -T db sh /docker-entrypoint-initdb.d/01-init-roles.sh
+          verify_role
+      - name: Retirar el entorno efímero de CI
+        if: always()
+        run: docker compose -p posrest-ci-audit --env-file /dev/null -f compose.yaml -f compose.prod.yaml down -v

@@ -66,6 +66,7 @@ services:
       POSTGRES_HOST: db
       POSTGRES_DB: *postgres-database
       POSTGRES_APP_USER: ${POSTGRES_MIGRATOR_USER:?Define POSTGRES_MIGRATOR_USER en .env.prod}
+      POSTGRES_AUDIT_RUNTIME_ROLE: ${POSTGRES_APP_USER:?Define POSTGRES_APP_USER en .env.prod}
       POSTGRES_APP_PASSWORD: ${POSTGRES_MIGRATOR_PASSWORD:?Define POSTGRES_MIGRATOR_PASSWORD en .env.prod}
     depends_on:
       db:

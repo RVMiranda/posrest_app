@@ -197,8 +197,8 @@ class AccountsAuthorizationAndAuditTests(TestCase):
 
     def test_sync_roles_management_command_is_idempotent(self):
         expected = {
-            "Administrador": {"assign_admin_role", "manage_staff_users"},
-            "Gerente": {"manage_staff_users"},
+            "Administrador": {"assign_admin_role", "manage_staff_users", "view_audit_log"},
+            "Gerente": {"manage_staff_users", "view_audit_log"},
             "Mesero": set(),
         }
         # An empty role catalog represents a fresh installation after migrations.

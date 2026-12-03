@@ -20,7 +20,7 @@ Blindar la integridad operativa y antifraude sobre entradas ya enviadas a cocina
   - Rechaza si `reason.strip()` está vacío (`ValidationError`), si el ítem no está en `in_preparation` o `delivered`, o si la orden ya está `paid`.
   - Conserva el registro original de `OrderItem`, cambia `status` a `cancelled`, guarda `cancelled_by`, `cancelled_at` y `cancellation_reason` (protegido por `CheckConstraint` en PostgreSQL).
   - Excluye el ítem cancelado del saldo vigente de la orden, conservando visible en auditoría el monto cancelado y el estado previo (`in_preparation` vs. `delivered`).
-  - Registra `AuditEvent(action="item_cancelled", previous_state=..., new_state="cancelled", reason=..., metadata={"product": ..., "quantity": ..., "amount": ...})` dentro de la misma transacción.
+  - Registra `item_cancelled` mediante `record_audit_event` dentro de la misma transacción, con el instante de la cancelación, los estados, `reason_code` y los datos de producto, cantidad e importe que permita el contrato.
 
 ### Catálogo inicial de motivos sugeridos (configurable)
 - `wrong_preparation` ("Mala preparación")

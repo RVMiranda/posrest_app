@@ -43,14 +43,16 @@ docker compose -f compose.yaml -f compose.prod.yaml --env-file .env.prod up -d d
 # Aplicar migraciones con la credencial dedicada (migrator)
 docker compose -f compose.yaml -f compose.prod.yaml --env-file .env.prod --profile ops run --rm --build migrate
 
-# Levantar aplicación web con la credencial cotidiana (app, sin DDL)
+# Levantar la aplicación y sincronizar permisos creados por migrate
 docker compose -f compose.yaml -f compose.prod.yaml --env-file .env.prod up -d --build --wait web
+docker compose -f compose.yaml -f compose.prod.yaml --env-file .env.prod exec web python manage.py sync_roles
 ```
 
 ### Validación de permisos mínimos en PostgreSQL
 
 - Con `POSTGRES_APP_USER` (`web`): `manage.py check`, `/health/` y lecturas/escrituras DML funcionan normalmente, mientras que un intento de `CREATE TABLE` es rechazado por PostgreSQL (`permission denied for schema public`).
-- Con `POSTGRES_MIGRATOR_USER` (`--profile ops run --rm migrate`): las migraciones se aplican normalmente.
+- Con `POSTGRES_MIGRATOR_USER` (`--profile ops run --rm migrate`), la credencial dedicada aplica las migraciones. Compose pasa a `migrate` el nombre del rol cotidiano como `POSTGRES_AUDIT_RUNTIME_ROLE` para restringir la tabla de auditoría a consultas e inserciones.
+- En la bitácora, el rol cotidiano carece de `UPDATE`, `DELETE` y `TRUNCATE`. Una reejecución autorizada de `init-roles.sh` conserva esa excepción. Ver [reporte de Fase 2](../reports/fase-2/README.md).
 
 ## 3. Pendiente para servidor físico Windows (fase de despliegue)
 

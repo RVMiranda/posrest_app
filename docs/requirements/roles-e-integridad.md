@@ -15,7 +15,7 @@ En la actualización del 2 de diciembre, el cliente confirmó que cocina recibe 
 ## Seguridad en estaciones y auditoría
 
 - Para evitar suplantaciones en estaciones compartidas, está en evaluación operar con sesión abierta en terminal y solicitar una **clave numérica (PIN de 4 o 6 dígitos)** al ejecutar operaciones sensibles o de captura para identificar con certeza al mesero responsable.
-- Las operaciones críticas (usuarios, anulaciones, descuentos, caja, inventario) deben dejar registro en logs de auditoría (`posrest.audit`) y trazabilidad verificable para prevenir fraudes o discrepancias financieras.
+- Las operaciones críticas deben dejar evidencia verificable. Las mutaciones existentes de usuarios conservan `posrest.audit` mientras se prepara [Fase 2](../plans/fase-2-auditoria.md). Los módulos que se integren al nuevo contrato guardarán el evento en PostgreSQL con la misma transacción e instante que la operación y emitirán el resumen al logger después del commit.
 
 ## Pendientes con el cliente
 
