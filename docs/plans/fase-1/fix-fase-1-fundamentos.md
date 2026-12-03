@@ -42,7 +42,7 @@ Las primeras ramas pueden avanzar en paralelo. Cada responsable conserva los arc
 
 ## Cobro y reglas que siguen pendientes
 
-El cliente confirmó que **el mesero puede cobrar una cuenta abierta**. El alcance actual prescinde de un rol dedicado de caja. Esta definición actualiza la matriz de permisos y se aplicará cuando se implemente el flujo de cobro. La [especificación vigente](../requirements/roles-e-integridad.md) recoge autorización en servidor y registro único ante reintentos.
+El cliente confirmó que **el mesero puede cobrar una cuenta abierta**. El alcance actual prescinde de un rol dedicado de caja. Esta definición actualiza la matriz de permisos y se aplicará cuando se implemente el flujo de cobro. La [especificación vigente](../../requirements/roles-e-integridad.md) recoge autorización en servidor y registro único ante reintentos.
 
 La definición de Fase 2 requiere confirmar el alcance por mesa u orden, las modificaciones posteriores al envío de comanda, los permisos de cocina y el medio de entrega. Antes de implementar cobros, confirmar qué cuentas podrá cobrar cada mesero, su relación con el cierre de cuenta y el estado resultante. El uso de PIN en estaciones compartidas queda pendiente de decisión, incluida la longitud exacta, los dígitos permitidos, el cambio de operador y el límite de intentos. Estas decisiones pueden avanzar mientras se corrige Fase 1.
 

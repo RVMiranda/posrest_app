@@ -17,7 +17,20 @@ Se utilizará **Django Templates + HTMX + Alpine.js puntual + CSS moderno** serv
 
 ## Límites del primer flujo e integridad
 
-Las apps de dominio se incorporarán gradualmente comenzando por la gestión de usuarios, inicio de sesión y roles, seguidas por el flujo `mesa → orden → comanda` conforme se validen reglas con el cliente.
+Las apps de dominio se incorporarán gradualmente por fase respetando un grafo acíclico de dependencias ([Fase 2 — Auditoría](../plans/fase-2-auditoria.md) → [Fase 3 — Catálogos](../plans/fase-3-catalogos.md) → [Fase 4 — Órdenes y cobros](../plans/fase-4-ordenes-y-cobros.md)):
+
+```mermaid
+flowchart LR
+  orders[apps/orders] --> tables[apps/tables]
+  orders --> menu[apps/menu]
+  orders --> audit[apps/audit]
+  orders --> accounts[apps/accounts]
+  tables --> accounts
+  menu --> accounts
+  audit --> accounts
+```
+
+`tables`, `menu` y `audit` nunca importan `orders`. La autorización usa permisos granulares de Django para permitir ampliar roles o estaciones en el futuro sin reescribir servicios.
 
 Al implementar estos dominios:
 - Las vistas recibirán, autorizarán y validarán solicitudes.
