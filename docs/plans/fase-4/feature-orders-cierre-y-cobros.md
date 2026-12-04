@@ -31,9 +31,9 @@ Implementar el cierre de cuenta para cobro y el registro seguro de pagos individ
 ### Servicios transaccionales (`backend/apps/orders/services.py`)
 - `close_order(*, actor, order_id)`:
   - Bloquea `Order` con `select_for_update()`. Exige permiso `orders.close_order`.
-  - Valida que no queden entradas `pending` sin decidir (o aplica la regla confirmada) y cambia `Order.status` a `closed`, registra `closed_at` y `AuditEvent(action="order_closed")`.
+  - Valida que no queden entradas `pending` sin decidir (o aplica la regla confirmada) y cambia `Order.status` a `closed`, registra `closed_at` y llama a `record_audit_event` con la acción `order_closed` y ese mismo instante.
 - `reopen_order(*, actor, order_id, reason)`:
-  - Exige permiso `orders.reopen_order` (`Gerente`/`Administrador`) y motivo obligatorio; rechaza si `payment_status == "paid"`. Registra `AuditEvent(action="order_reopened")`.
+  - Exige permiso `orders.reopen_order` (`Gerente`/`Administrador`) y motivo obligatorio; rechaza si `payment_status == "paid"`. Registra `order_reopened` mediante `record_audit_event` con el instante de la reapertura y su código de motivo.
 - `record_order_payment(*, actor, order_id, amount, method, idempotency_key, notes="")`:
   - Exige permiso `orders.record_payment` (asignado inicialmente a `Mesero`, `Gerente` y `Administrador` vía `sync_roles`).
   - Bloquea `Order` con `select_for_update()` dentro de `transaction.atomic()`.
@@ -43,7 +43,7 @@ Implementar el cierre de cuenta para cobro y el registro seguro de pagos individ
   - Inserta `OrderPayment(status=recorded)` y actualiza `Order.payment_status`:
     - `partial` si `0 < new_paid_total < order_total`
     - `paid` si `new_paid_total == order_total` (y registra `paid_at`).
-  - Registra `AuditEvent(action="payment_recorded")` dentro de la misma transacción.
+  - Registra `payment_recorded` mediante `record_audit_event` dentro de la misma transacción y con el mismo instante del pago.
 
 ### Permisos granulares
 - `orders.close_order`, `orders.reopen_order`, `orders.record_payment`, `orders.void_payment` (asignados vía `sync_roles`).

@@ -3,7 +3,7 @@ from functools import partial
 
 from django.contrib.auth.models import Group, Permission
 from django.contrib.auth.password_validation import validate_password
-from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.exceptions import ImproperlyConfigured, PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
 from psycopg.errors import UniqueViolation
 
@@ -18,23 +18,36 @@ ROLE_GROUP_NAMES = {
     User.Role.WAITER: "Mesero",
 }
 
+MANAGE_STAFF_USERS = ("accounts", "user", "manage_staff_users")
+ASSIGN_ADMIN_ROLE = ("accounts", "user", "assign_admin_role")
+VIEW_AUDIT_LOG = ("audit", "auditevent", "view_audit_log")
+
 ROLE_PERMISSIONS = {
-    User.Role.ADMIN: ["manage_staff_users", "assign_admin_role"],
-    User.Role.MANAGER: ["manage_staff_users"],
-    User.Role.WAITER: [],
+    User.Role.ADMIN: (MANAGE_STAFF_USERS, ASSIGN_ADMIN_ROLE, VIEW_AUDIT_LOG),
+    User.Role.MANAGER: (MANAGE_STAFF_USERS, VIEW_AUDIT_LOG),
+    User.Role.WAITER: (),
 }
 
 
+@transaction.atomic
 def sync_role_groups_and_permissions() -> dict[str, Group]:
+    required = {reference for references in ROLE_PERMISSIONS.values() for reference in references}
+    candidates = Permission.objects.filter(
+        content_type__app_label__in={app_label for app_label, _, _ in required},
+        codename__in={codename for _, _, codename in required},
+    ).values_list("content_type__app_label", "content_type__model", "codename", "pk")
+    by_reference = {
+        (app_label, model, codename): pk for app_label, model, codename, pk in candidates
+    }
+    missing = required - by_reference.keys()
+    if missing:
+        references = ", ".join(".".join(reference) for reference in sorted(missing))
+        raise ImproperlyConfigured(f"Ejecuta migrate antes de sincronizar los roles. Faltan permisos: {references}")
+
     groups: dict[str, Group] = {}
     for role, group_name in ROLE_GROUP_NAMES.items():
-        group, _ = Group.objects.get_or_create(name=group_name)
-        codenames = ROLE_PERMISSIONS[role]
-        perms = Permission.objects.filter(
-            content_type__app_label="accounts",
-            codename__in=codenames,
-        )
-        group.permissions.set(perms)
+        group, _ = Group.objects.select_for_update().get_or_create(name=group_name)
+        group.permissions.set([by_reference[reference] for reference in ROLE_PERMISSIONS[role]])
         groups[role] = group
     return groups
 

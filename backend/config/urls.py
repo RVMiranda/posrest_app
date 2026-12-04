@@ -21,5 +21,6 @@ def health(_request):
 urlpatterns = [
     path("health/", health, name="health"),
     path("admin/", admin.site.urls),
+    path("audit/", include("apps.audit.urls")),
     path("", include("apps.accounts.urls")),
 ]
