@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Mesas — POSRest{% endblock %}
+
+{% block content %}
+<section class="card">
+  <h1>Mesas</h1>
+  <div class="catalog-table">
+    <table aria-label="Mesas activas">
+      <thead>
+        <tr><th scope="col">Código</th><th scope="col">Nombre</th><th scope="col">Zona</th><th scope="col">Capacidad</th></tr>
+      </thead>
+      <tbody>
+        {% for table in tables %}
+        <tr><th scope="row">{{ table.code }}</th><td>{{ table.name }}</td><td>{{ table.zone|default:"—" }}</td><td>{{ table.capacity }}</td></tr>
+        {% empty %}
+        <tr><td colspan="4">No hay mesas activas.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if can_manage_tables %}
+  <div class="actions"><a class="btn btn-secondary" href="{% url 'tables:manage' %}">Administrar mesas</a></div>
+  {% endif %}
+</section>
+{% endblock %}

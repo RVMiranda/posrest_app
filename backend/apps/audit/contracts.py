@@ -13,6 +13,33 @@ class AuditAction:
 
 
 AUDIT_ACTIONS = {
+    "table_created": AuditAction(
+        label="Alta de mesa",
+        entity_type="table",
+        new_states=frozenset({"active"}),
+        metadata_types={"code": str, "capacity": int},
+    ),
+    "table_updated": AuditAction(
+        label="Edición de mesa",
+        entity_type="table",
+        previous_states=frozenset({"active", "inactive"}),
+        new_states=frozenset({"active", "inactive"}),
+        metadata_types={"code": str, "capacity": int},
+    ),
+    "table_deactivated": AuditAction(
+        label="Baja de mesa",
+        entity_type="table",
+        previous_states=frozenset({"active"}),
+        new_states=frozenset({"inactive"}),
+        metadata_types={"code": str},
+    ),
+    "table_reactivated": AuditAction(
+        label="Reactivación de mesa",
+        entity_type="table",
+        previous_states=frozenset({"inactive"}),
+        new_states=frozenset({"active"}),
+        metadata_types={"code": str},
+    ),
     "user_created": AuditAction(
         label="Alta de usuario",
         entity_type="user",

@@ -21,11 +21,13 @@ ROLE_GROUP_NAMES = {
 MANAGE_STAFF_USERS = ("accounts", "user", "manage_staff_users")
 ASSIGN_ADMIN_ROLE = ("accounts", "user", "assign_admin_role")
 VIEW_AUDIT_LOG = ("audit", "auditevent", "view_audit_log")
+VIEW_TABLE = ("tables", "table", "view_table")
+MANAGE_TABLES = ("tables", "table", "manage_tables")
 
 ROLE_PERMISSIONS = {
-    User.Role.ADMIN: (MANAGE_STAFF_USERS, ASSIGN_ADMIN_ROLE, VIEW_AUDIT_LOG),
-    User.Role.MANAGER: (MANAGE_STAFF_USERS, VIEW_AUDIT_LOG),
-    User.Role.WAITER: (),
+    User.Role.ADMIN: (MANAGE_STAFF_USERS, ASSIGN_ADMIN_ROLE, VIEW_AUDIT_LOG, VIEW_TABLE, MANAGE_TABLES),
+    User.Role.MANAGER: (MANAGE_STAFF_USERS, VIEW_AUDIT_LOG, VIEW_TABLE, MANAGE_TABLES),
+    User.Role.WAITER: (VIEW_TABLE,),
 }
 
 

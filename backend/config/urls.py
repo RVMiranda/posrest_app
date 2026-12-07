@@ -22,5 +22,6 @@ urlpatterns = [
     path("health/", health, name="health"),
     path("admin/", admin.site.urls),
     path("audit/", include("apps.audit.urls")),
+    path("tables/", include("apps.tables.urls")),
     path("", include("apps.accounts.urls")),
 ]

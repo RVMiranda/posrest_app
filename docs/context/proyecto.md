@@ -10,11 +10,11 @@ El código (apps, modelos, campos) usa inglés; la interfaz y la documentación 
 
 - **Base de entornos y gobierno lista:** `requirements/{base,dev,prod}.txt`, configuraciones Compose aisladas (`posrest-dev` / `posrest-prod`), roles mínimos en PostgreSQL, respaldos binarios en PowerShell, CI en PostgreSQL, `docs/adr/` y `docs/operations/`.
 - **Primera app implementada y verificada (`backend/apps/accounts`):** `AUTH_USER_MODEL = "accounts.User"`, roles iniciales (`admin`, `manager`, `waiter`), campo opcional `pin_hash` (4–6 dígitos con hash), restricciones `CheckConstraint` en PostgreSQL, Django Admin exclusivo para `Administrador`, auditoría en `posrest.audit`, migración inicial `0001_initial.py` aplicada y pruebas aprobadas en PostgreSQL ([reportes de Fase 1](../reports/fase-1/README.md)).
-- **Git:** rama `main` contiene la base del proyecto y `develop` integra Fase 1 completa (PRs #1, #2 y #3). Reglas de ramas (`main`, `develop`, `feat/*`, `phase/*`, `fix/*`), commits en español y compatibilidad Windows/macOS documentadas en [git-y-github.md](../rules/git-y-github.md).
+- **Fase 2 completada e integrada (`backend/apps/audit`, PR #5):** bitácora persistente de solo inserción (`AuditEvent`), protección en PostgreSQL por rol cotidiano + trigger `BEFORE UPDATE OR DELETE`, reloj compartido `occurred_at`, `sync_roles` por `(app_label, model, codename)`, consulta `/audit/` paginada por cursor y prueba real de roles en CI ([reporte de Fase 2](../reports/fase-2/verificacion-auditoria-persistente.md)).
+- **Git:** rama `main` contiene la base del proyecto y `develop` (`5801225`) integra Fases 1 y 2 completas (PRs #1 a #5), con ramas ya integradas limpias en local y remoto. Reglas de ramas (`main`, `develop`, `feat/*`, `phase/*`, `fix/*`), commits en español y compatibilidad Windows/macOS documentadas en [git-y-github.md](../rules/git-y-github.md).
 - **Siguiente objetivo (orden de menor acoplamiento a integración):**
-  1. [Fase 2 — Auditoría (`apps/audit`)](../plans/fase-2-auditoria.md)
-  2. [Fase 3 — Catálogos (`apps/tables`, `apps/menu` + assets locales)](../plans/fase-3-catalogos.md)
-  3. [Fase 4 — Órdenes, comandas, excepciones y cobros (`apps/orders`)](../plans/fase-4-ordenes-y-cobros.md)
+  1. [Fase 3 — Catálogos (`apps/tables` → `apps/menu` + assets locales HTMX/Alpine)](../plans/fase-3-catalogos.md) *(planes complementados y listos para implementar secuencialmente: `feat/tables-catalog` y luego `feat/menu-catalog`)*.
+  2. [Fase 4 — Órdenes, comandas, excepciones y cobros (`apps/orders`)](../plans/fase-4-ordenes-y-cobros.md)
 - **Cobros:** el cliente confirmó que el mesero puede cobrar una cuenta abierta. El alcance actual opera sin un rol específico de caja, que se podrá evaluar más adelante.
 
 ## Pendientes con el cliente / PM
