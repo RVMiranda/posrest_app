@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}Administrar mesas — POSRest{% endblock %}
+
+{% block content %}
+<section class="card">
+  <h1>Administrar mesas</h1>
+  <div class="catalog-table">
+    <table aria-label="Catálogo de mesas">
+      <thead>
+        <tr>
+          <th scope="col">Código</th><th scope="col">Nombre</th><th scope="col">Zona</th>
+          <th scope="col">Capacidad</th><th scope="col">Orden</th><th scope="col">Estado</th><th scope="col">Acciones</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for table in tables %}
+        <tr>
+          <th scope="row">{{ table.code }}</th>
+          <td>{{ table.name }}</td>
+          <td>{{ table.zone|default:"—" }}</td>
+          <td>{{ table.capacity }}</td>
+          <td>{{ table.display_order }}</td>
+          <td>{% if table.is_active %}Activa{% else %}Inactiva{% endif %}</td>
+          <td>
+            <div class="catalog-actions">
+              <a class="btn btn-secondary" href="{% url 'tables:edit' table.id %}" aria-label="Editar {{ table.code }}">Editar</a>
+              {% if table.is_active %}
+              <form method="post" action="{% url 'tables:deactivate' table.id %}">
+                {% csrf_token %}
+                <button class="btn btn-secondary" type="submit" aria-label="Dar de baja {{ table.code }}">Dar de baja</button>
+              </form>
+              {% else %}
+              <form method="post" action="{% url 'tables:reactivate' table.id %}">
+                {% csrf_token %}
+                <button class="btn btn-secondary" type="submit" aria-label="Reactivar {{ table.code }}">Reactivar</button>
+              </form>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="7">Todavía no hay mesas registradas.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="actions"><a class="btn btn-secondary" href="{% url 'tables:list' %}">Ver mesas activas</a></div>
+</section>
+
+<section class="card">
+  <h2>Registrar mesa</h2>
+  <form method="post" action="{% url 'tables:manage' %}">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <button class="btn btn-primary" type="submit">Registrar mesa</button>
+  </form>
+</section>
+{% endblock %}

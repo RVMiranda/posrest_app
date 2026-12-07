@@ -16,6 +16,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "apps.accounts",
     "apps.audit",
+    "apps.tables",
 ]
 
 MIDDLEWARE = [

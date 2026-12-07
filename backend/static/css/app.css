@@ -141,3 +141,13 @@ input, select {
   background: #fdecea;
   color: var(--danger);
 }
+
+.catalog-table {
+  overflow-x: auto;
+}
+
+.catalog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}

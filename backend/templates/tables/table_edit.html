@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Editar mesa — POSRest{% endblock %}
+
+{% block content %}
+<section class="card card-narrow">
+  <h1>Editar mesa</h1>
+  <form method="post" action="{% url 'tables:edit' table_id %}">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <div class="actions">
+      <button class="btn btn-primary" type="submit">Guardar cambios</button>
+      <a class="btn btn-secondary" href="{% url 'tables:manage' %}">Volver a mesas</a>
+    </div>
+  </form>
+</section>
+{% endblock %}
