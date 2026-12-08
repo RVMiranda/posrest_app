@@ -23,11 +23,20 @@ ASSIGN_ADMIN_ROLE = ("accounts", "user", "assign_admin_role")
 VIEW_AUDIT_LOG = ("audit", "auditevent", "view_audit_log")
 VIEW_TABLE = ("tables", "table", "view_table")
 MANAGE_TABLES = ("tables", "table", "manage_tables")
+VIEW_MENU = ("menu", "product", "view_menu")
+MANAGE_MENU = ("menu", "product", "manage_menu")
+TOGGLE_AVAILABILITY = ("menu", "product", "toggle_availability")
 
 ROLE_PERMISSIONS = {
-    User.Role.ADMIN: (MANAGE_STAFF_USERS, ASSIGN_ADMIN_ROLE, VIEW_AUDIT_LOG, VIEW_TABLE, MANAGE_TABLES),
-    User.Role.MANAGER: (MANAGE_STAFF_USERS, VIEW_AUDIT_LOG, VIEW_TABLE, MANAGE_TABLES),
-    User.Role.WAITER: (VIEW_TABLE,),
+    User.Role.ADMIN: (
+        MANAGE_STAFF_USERS, ASSIGN_ADMIN_ROLE, VIEW_AUDIT_LOG, VIEW_TABLE, MANAGE_TABLES,
+        VIEW_MENU, MANAGE_MENU, TOGGLE_AVAILABILITY,
+    ),
+    User.Role.MANAGER: (
+        MANAGE_STAFF_USERS, VIEW_AUDIT_LOG, VIEW_TABLE, MANAGE_TABLES,
+        VIEW_MENU, MANAGE_MENU, TOGGLE_AVAILABILITY,
+    ),
+    User.Role.WAITER: (VIEW_TABLE, VIEW_MENU),
 }
 
 

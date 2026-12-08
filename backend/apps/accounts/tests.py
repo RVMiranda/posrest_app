@@ -199,9 +199,13 @@ class AccountsAuthorizationAndAuditTests(TestCase):
         expected = {
             "Administrador": {
                 "assign_admin_role", "manage_staff_users", "view_audit_log", "view_table", "manage_tables",
+                "view_menu", "manage_menu", "toggle_availability",
             },
-            "Gerente": {"manage_staff_users", "view_audit_log", "view_table", "manage_tables"},
-            "Mesero": {"view_table"},
+            "Gerente": {
+                "manage_staff_users", "view_audit_log", "view_table", "manage_tables",
+                "view_menu", "manage_menu", "toggle_availability",
+            },
+            "Mesero": {"view_table", "view_menu"},
         }
         # An empty role catalog represents a fresh installation after migrations.
         separate_group = Group.objects.create(name="Personal")

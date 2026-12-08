@@ -1,7 +1,7 @@
 # Plan Fase 3 — Catálogos operativos y assets locales (`apps/tables` y `apps/menu`)
 
 - **Fecha:** 7 de diciembre de 2026
-- **Estado:** Primer PR implementado y verificado localmente en `feat/tables-catalog` desde `develop` (`5801225`). Menú pendiente de su integración.
+- **Estado:** Mesas integrado en `develop` (PR #6, `ce60f32`). Menú implementado y verificado localmente en `feat/menu-catalog`, pendiente de CI e integración.
 - **Depende de:** [Fase 1 — Fundamentos](fase-1-fundamentos.md) y [Fase 2 — Auditoría](fase-2-auditoria.md) (ambas integradas en `develop`)
 - **Decisiones aplicables:** [ADR-0002 — UI y actualizaciones](../adr/0002-estrategia-ui-y-actualizaciones.md) · [ADR-0004 — Auditoría persistente](../adr/0004-auditoria-persistente.md)
 - **Reportes de la fase:** [docs/reports/fase-3/](../reports/fase-3/README.md)

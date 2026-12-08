@@ -34,7 +34,7 @@ Implementar el catálogo de categorías y productos del restaurante (`apps/menu`
      - `permissions = [("view_menu", "Puede consultar el menú"), ("manage_menu", "Puede administrar categorías y productos"), ("toggle_availability", "Puede cambiar la disponibilidad de productos")]`
      - `ordering = ("category__display_order", "name")`
      - `constraints`:
-       - `CheckConstraint(condition=Q(price__gte=0), name="menu_product_non_negative_price")`
+       - `CheckConstraint` para `0 <= price <= 99999999.99` (`menu_product_non_negative_price`). El límite superior coincide con la precisión de la columna y excluye `NaN` en PostgreSQL.
        - comprobación `menu_product_non_empty_name` para `name` no vacío tras recortar espacios
        - `UniqueConstraint(Lower("sku"), condition=~Q(sku=""), name="menu_product_unique_lower_sku")`
 
