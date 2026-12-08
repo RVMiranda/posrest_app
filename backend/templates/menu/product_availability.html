@@ -1,0 +1,22 @@
+<div id="product-availability-{{ product.pk }}" aria-live="polite">
+  {% if product.is_available %}Disponible{% else %}Agotado{% endif %}
+  {% if availability_error %}
+  <p class="message error" role="alert">{{ availability_error }}</p>
+  {% endif %}
+  {% if can_toggle_availability and product.is_active and product.category.is_active %}
+    {% url 'menu:product_availability' product.pk as availability_url %}
+    <form method="post" action="{{ availability_url }}"
+          hx-post="{{ availability_url }}"
+          hx-target="#product-availability-{{ product.pk }}" hx-swap="outerHTML"
+          hx-disabled-elt="find button">
+      {% csrf_token %}
+      {% if product.is_available %}
+      <input type="hidden" name="is_available" value="false">
+      <button class="btn btn-secondary" type="submit" aria-label="Marcar {{ product.name }} como agotado">Marcar agotado</button>
+      {% else %}
+      <input type="hidden" name="is_available" value="true">
+      <button class="btn btn-secondary" type="submit" aria-label="Marcar {{ product.name }} como disponible">Marcar disponible</button>
+      {% endif %}
+    </form>
+  {% endif %}
+</div>

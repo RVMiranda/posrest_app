@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block title %}Administrar menú — POSRest{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>Administrar menú</h1>
+  <a class="btn btn-secondary" href="{% url 'menu:list' %}">Ver menú disponible</a>
+  <h2 id="menu-categories">Categorías</h2>
+  <p id="category-state-help">
+    Dar de baja una categoría oculta sus productos del menú. Si la reactivas, reaparecerán los activos y disponibles.
+  </p>
+  <div class="catalog-table">
+    <table aria-labelledby="menu-categories">
+      <thead>
+        <tr><th scope="col">Nombre</th><th scope="col">Orden</th><th scope="col">Estado</th><th scope="col">Acciones</th></tr>
+      </thead>
+      <tbody>
+        {% for category in categories %}
+        <tr>
+          <th scope="row">{{ category.name }}</th>
+          <td>{{ category.display_order }}</td>
+          <td>{% if category.is_active %}Activa{% else %}Inactiva{% endif %}</td>
+          <td>
+            <div class="catalog-actions">
+              <a class="btn btn-secondary" href="{% url 'menu:category_edit' category.pk %}" aria-label="Editar categoría {{ category.name }}">Editar</a>
+              {% if category.is_active %}
+              <form method="post" action="{% url 'menu:category_deactivate' category.pk %}">
+                {% csrf_token %}
+                <button class="btn btn-secondary" type="submit" aria-label="Dar de baja categoría {{ category.name }}" aria-describedby="category-state-help">Dar de baja</button>
+              </form>
+              {% else %}
+              <form method="post" action="{% url 'menu:category_reactivate' category.pk %}">
+                {% csrf_token %}
+                <button class="btn btn-secondary" type="submit" aria-label="Reactivar categoría {{ category.name }}" aria-describedby="category-state-help">Reactivar</button>
+              </form>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="4">Todavía no hay categorías.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="actions"><a class="btn btn-primary" href="{% url 'menu:category_create' %}">Registrar categoría</a></div>
+</section>
+
+<section class="card">
+  <h2 id="menu-products">Productos</h2>
+  <div class="catalog-table">
+    <table aria-labelledby="menu-products">
+      <thead>
+        <tr>
+          <th scope="col">Nombre</th><th scope="col">Categoría</th><th scope="col">SKU</th>
+          <th scope="col">Precio</th><th scope="col">Estado</th><th scope="col">Disponibilidad</th>
+          <th scope="col">Acciones</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for product in products %}
+        <tr>
+          <th scope="row">{{ product.name }}</th>
+          <td>{{ product.category }}{% if not product.category.is_active %} (inactiva){% endif %}</td>
+          <td>{{ product.sku|default:"—" }}</td>
+          <td>{{ product.price|floatformat:2 }}</td>
+          <td>{% if product.is_active %}Activo{% else %}Inactivo{% endif %}</td>
+          <td>{% include "menu/product_availability.html" %}</td>
+          <td>
+            <div class="catalog-actions">
+              <a class="btn btn-secondary" href="{% url 'menu:product_edit' product.pk %}" aria-label="Editar producto {{ product.name }}">Editar</a>
+              {% if product.is_active %}
+              <form method="post" action="{% url 'menu:product_deactivate' product.pk %}">
+                {% csrf_token %}
+                <button class="btn btn-secondary" type="submit" aria-label="Dar de baja producto {{ product.name }}">Dar de baja</button>
+              </form>
+              {% elif product.category.is_active %}
+              <form method="post" action="{% url 'menu:product_reactivate' product.pk %}">
+                {% csrf_token %}
+                <button class="btn btn-secondary" type="submit" aria-label="Reactivar producto {{ product.name }}">Reactivar</button>
+              </form>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="7">Todavía no hay productos.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if has_active_categories %}
+  <div class="actions"><a class="btn btn-primary" href="{% url 'menu:product_create' %}">Registrar producto</a></div>
+  {% else %}
+  <p>Para registrar productos, primero necesitas una categoría activa.</p>
+  {% endif %}
+</section>
+{% endblock %}
