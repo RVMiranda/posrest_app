@@ -1,0 +1,108 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  django-postgres:
+    name: Django / PostgreSQL
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17.12-bookworm
+        env:
+          POSTGRES_DB: posrest_ci
+          POSTGRES_USER: posrest_ci
+          POSTGRES_PASSWORD: posrest-ci-ephemeral
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U posrest_ci -d posrest_ci"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      DJANGO_SETTINGS_MODULE: config.settings.test
+      DJANGO_SECRET_KEY: posrest-ci-ephemeral-key-for-isolated-test-execution
+      POSTGRES_DB: posrest_ci
+      POSTGRES_USER: posrest_ci
+      POSTGRES_PASSWORD: posrest-ci-ephemeral
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_PORT: '5432'
+    steps:
+      - name: Obtener el código
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Preparar Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: |
+            requirements/base.txt
+            requirements/dev.txt
+      - name: Instalar dependencias
+        run: python -m pip install -r requirements/dev.txt
+      - name: Revisar código con Ruff
+        run: ruff check backend infra/postgres
+      - name: Comprobar configuración de Django
+        working-directory: backend
+        run: python manage.py check
+      - name: Comprobar migraciones versionadas
+        working-directory: backend
+        run: python manage.py makemigrations --check --dry-run
+      - name: Ejecutar pruebas en PostgreSQL
+        working-directory: backend
+        run: python manage.py test --noinput
+
+  compose-config:
+    name: Docker Compose
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      DJANGO_SECRET_KEY: posrest-ci-ephemeral-key-for-compose-validation
+      DJANGO_ALLOWED_HOSTS: posrest-ci.invalid
+      POSTGRES_DB: posrest_ci
+      POSTGRES_USER: posrest_ci_bootstrap
+      POSTGRES_PASSWORD: posrest-ci-bootstrap-only
+      POSTGRES_MIGRATOR_USER: posrest_ci_migrator
+      POSTGRES_MIGRATOR_PASSWORD: posrest-ci-migrator-only
+      POSTGRES_APP_USER: posrest_ci_app
+      POSTGRES_APP_PASSWORD: posrest-ci-app-only
+    steps:
+      - name: Obtener el código
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Validar Compose de desarrollo
+        run: docker compose --env-file /dev/null config --quiet
+      - name: Validar Compose de producción
+        run: docker compose --env-file /dev/null -f compose.yaml -f compose.prod.yaml --profile ops config --quiet
+      - name: Migrar y comprobar los roles reales de auditoría
+        run: |
+          compose=(docker compose -p posrest-ci-audit --env-file /dev/null -f compose.yaml -f compose.prod.yaml)
+          "${compose[@]}" up -d --wait db
+          "${compose[@]}" --profile ops run --rm --build migrate
+          verify_role() {
+            "${compose[@]}" run --rm --no-deps -T \
+              -e "POSREST_EXPECTED_AUDIT_MIGRATOR=$POSTGRES_MIGRATOR_USER" \
+              web python manage.py shell --no-imports < infra/postgres/verify-audit-runtime-role.py
+          }
+          verify_role
+          "${compose[@]}" exec -T db sh /docker-entrypoint-initdb.d/01-init-roles.sh
+          verify_role
+      - name: Retirar el entorno efímero de CI
+        if: always()
+        run: docker compose -p posrest-ci-audit --env-file /dev/null -f compose.yaml -f compose.prod.yaml down -v

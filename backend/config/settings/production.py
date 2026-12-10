@@ -16,6 +16,8 @@ def _env_list(name: str, default: str = "") -> list[str]:
 
 
 DEBUG = False
+AUDIT_REQUIRE_RUNTIME_DB_ROLE = True
+AUDIT_RUNTIME_DB_ROLE = os.environ.get("POSTGRES_AUDIT_RUNTIME_ROLE")
 
 ALLOWED_HOSTS = _env_list("DJANGO_ALLOWED_HOSTS")
 if not ALLOWED_HOSTS:
@@ -25,6 +27,8 @@ if "127.0.0.1" not in ALLOWED_HOSTS:
 
 CSRF_TRUSTED_ORIGINS = _env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
 
+DATABASES["default"]["USER"] = os.environ["POSTGRES_APP_USER"]  # noqa: F405
+DATABASES["default"]["PASSWORD"] = os.environ["POSTGRES_APP_PASSWORD"]  # noqa: F405
 DATABASES["default"]["CONN_MAX_AGE"] = 60  # noqa: F405
 DATABASES["default"]["CONN_HEALTH_CHECKS"] = True  # noqa: F405
 

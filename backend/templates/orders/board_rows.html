@@ -1,0 +1,34 @@
+<div id="orders-board" class="catalog-table" hx-get="{% url 'orders:board_rows' %}" hx-trigger="every 5s"
+     hx-target="this" hx-swap="outerHTML">
+  <table aria-label="Tablero de órdenes por mesa">
+    <thead>
+      <tr><th scope="col">Mesa</th><th scope="col">Estado</th><th scope="col">Entradas</th><th scope="col">Acción</th></tr>
+    </thead>
+    <tbody>
+      {% for table, order, occupied in rows %}
+      <tr>
+        <th scope="row">{{ table.code }} · {{ table.name }}{% if not table.is_active %} (inactiva){% endif %}</th>
+        {% if order %}
+        <td>{{ order.get_status_display }} · {{ order.get_payment_status_display }}</td>
+        <td>{{ order.pending_count }} pendientes · {{ order.preparing_count }} en preparación · {{ order.delivered_count }} entregadas</td>
+        <td><a class="btn btn-secondary" href="{% url 'orders:detail' order.pk %}">Ver orden {{ order.pk }}</a></td>
+        {% elif occupied %}
+        <td>Ocupada</td><td colspan="2">—</td>
+        {% else %}
+        <td>Libre</td><td>—</td>
+        <td>
+          {% if can_open and table.is_active %}
+          <form method="post" action="{% url 'orders:open' table.pk %}">
+            {% csrf_token %}
+            <button class="btn btn-primary" type="submit" aria-label="Abrir orden en {{ table.code }}">Abrir orden</button>
+          </form>
+          {% endif %}
+        </td>
+        {% endif %}
+      </tr>
+      {% empty %}
+      <tr><td colspan="4">No hay mesas disponibles para mostrar.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>

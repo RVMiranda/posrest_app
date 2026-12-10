@@ -24,7 +24,7 @@ docker compose exec web python manage.py check
 Invoke-RestMethod http://127.0.0.1:8000/health/
 ```
 
-Para crear el primer administrador en desarrollo:
+Para crear el primer administrador en desarrollo (no existen usuarios predeterminados por seguridad; ver [guía completa](docs/operations/usuarios-y-primer-administrador.md)):
 
 ```powershell
 docker compose exec web python manage.py createsuperuser
@@ -45,7 +45,8 @@ Para validar la configuración de producción (`compose.prod.yaml` con imagen `p
 - [Reglas de desarrollo](docs/rules/desarrollo.md)
 - [Reglas de Git y GitHub](docs/rules/git-y-github.md)
 - [Procedimientos operativos (Runbooks)](docs/operations/README.md)
-- [Plan de inicialización](docs/plans/inicializacion.md)
-- [Plan Fase 1 — Fundamentos](docs/plans/fase-1-fundamentos.md)
-- [Verificación de la base local](docs/reports/base-local.md)
-- [Verificación Fase 1 — `apps/accounts`](docs/reports/fase-1-accounts.md)
+- [Plan Fase 1 — Fundamentos](docs/plans/fase-1-fundamentos.md) (detalle en `docs/plans/fase-1/`)
+- [Plan Fase 2 — Auditoría](docs/plans/fase-2-auditoria.md) (detalle en `docs/plans/fase-2/`)
+- [Plan Fase 3 — Catálogos](docs/plans/fase-3-catalogos.md) (detalle en `docs/plans/fase-3/`)
+- [Plan Fase 4 — Órdenes y cobros](docs/plans/fase-4-ordenes-y-cobros.md) (detalle en `docs/plans/fase-4/`)
+- [Reportes de verificación por fase](docs/reports/README.md)

@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Menú — POSRest{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>Menú</h1>
+  {% regroup products by category as groups %}
+  {% for group in groups %}
+  <h2 id="category-{{ group.grouper.pk }}">{{ group.grouper }}</h2>
+  <div class="catalog-table">
+    <table aria-labelledby="category-{{ group.grouper.pk }}">
+      <thead><tr><th scope="col">Producto</th><th scope="col">Precio</th></tr></thead>
+      <tbody>
+        {% for product in group.list %}
+        <tr><th scope="row">{{ product.name }}</th><td>{{ product.price|floatformat:2 }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% empty %}
+  <p>No hay productos disponibles.</p>
+  {% endfor %}
+  {% if can_manage_menu %}
+  <div class="actions"><a class="btn btn-secondary" href="{% url 'menu:manage' %}">Administrar menú</a></div>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,63 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es-mx">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Comanda {{ ticket.order_id }}-{{ ticket.number }} — POSRest</title>
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  <link rel="stylesheet" href="{% static 'orders/ticket.css' %}">
+  <script src="{% static 'orders/ticket.js' %}" defer></script>
+</head>
+<body>
+<main class="container">
+  {% if messages %}
+  <ul class="messages ticket-controls">
+    {% for message in messages %}<li class="message {{ message.tags }}">{{ message }}</li>{% endfor %}
+  </ul>
+  {% endif %}
+  <section class="card ticket-paper ticket-width-{{ width }}{% if not can_print %} ticket-screen-only{% endif %}">
+    <h1>Comanda {{ ticket.order_id }}-{{ ticket.number }}</h1>
+    <p>Mesa {{ ticket.table_code_snapshot }} · {{ ticket.emitted_at|date:"d/m/Y H:i" }}</p>
+    {% if is_reprint %}<p><strong>Reimpresión</strong></p>{% endif %}
+    <ul>
+      {% for item in items %}
+      <li>
+        <strong>{{ item.quantity }} × {{ item.product_name_snapshot }}</strong>
+        {% if item.notes %}<br>{{ item.notes|linebreaksbr }}{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  <section class="card ticket-controls">
+    <p>{{ ticket.get_print_status_display }}</p>
+    {% if contains_cancellation %}<p>Comanda histórica. Contiene entradas canceladas.</p>{% endif %}
+    {% with attempt=ticket.print_attempts.last %}
+      {% if attempt %}<p>Último intento: {{ attempt.get_outcome_display }}{% if attempt.is_reprint %} · Reimpresión{% endif %}</p>{% endif %}
+    {% endwith %}
+    <div class="actions">
+      <a class="btn btn-secondary" href="{% url 'orders:detail' ticket.order_id %}">Volver a la orden</a>
+      {% if can_print %}
+      <a class="btn btn-secondary" href="?width=58{% if is_reprint %}&amp;reprint=1{% endif %}">58 mm</a>
+      <a class="btn btn-secondary" href="?width=80{% if is_reprint %}&amp;reprint=1{% endif %}">80 mm</a>
+      <button class="btn btn-primary" type="button" data-print-ticket hidden>Imprimir</button>
+      {% elif ticket.printed_at and can_reprint %}
+      <a class="btn btn-secondary" href="?reprint=1&amp;width={{ width }}">Preparar reimpresión</a>
+      {% endif %}
+    </div>
+    {% if can_print %}
+    <noscript><p>Usa la opción Imprimir del navegador.</p></noscript>
+    <p>Confirma si salió el ticket. Abrir o cerrar el diálogo de impresión no registra el resultado.</p>
+    <form class="catalog-actions" method="post" action="{% url 'orders:ticket_result' ticket.pk %}">
+      {% csrf_token %}
+      <input type="hidden" name="idempotency_key" value="{{ attempt_key }}">
+      <input type="hidden" name="is_reprint" value="{% if is_reprint %}1{% else %}0{% endif %}">
+      <button class="btn btn-primary" type="submit" name="outcome" value="printed">Confirmar impresión</button>
+      <button class="btn btn-secondary" type="submit" name="outcome" value="failed">Registrar fallo</button>
+      <button class="btn btn-secondary" type="submit" name="outcome" value="uncertain">Resultado incierto</button>
+    </form>
+    {% endif %}
+  </section>
+</main>
+</body>
+</html>

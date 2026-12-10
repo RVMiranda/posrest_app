@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Editar entrada — POSRest{% endblock %}
+{% block content %}
+<section class="card card-narrow">
+  <h1>Editar entrada</h1>
+  <form method="post">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <div class="actions">
+      <button class="btn btn-primary" type="submit">Guardar</button>
+      <a class="btn btn-secondary" href="{% url 'orders:detail' order.pk %}">Volver a la orden</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

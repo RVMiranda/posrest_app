@@ -15,3 +15,4 @@ Permiten que cualquier desarrollador o agente comprenda el historial técnico si
 - [ADR-0001: Modelo de usuario, permisos y acceso a Django Admin](0001-modelo-usuario-y-permisos.md)
 - [ADR-0002: Estrategia de interfaz operativa y actualizaciones](0002-estrategia-ui-y-actualizaciones.md)
 - [ADR-0003: Entornos de desarrollo/producción, zona horaria y servidor Windows](0003-despliegue-windows-y-entornos.md)
+- [ADR-0004: Auditoría persistente y fecha operativa compartida](0004-auditoria-persistente.md)

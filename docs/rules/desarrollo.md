@@ -19,9 +19,8 @@
 ## Documentación y organización de planes
 - Registrar decisiones importantes en [docs/adr/](../adr/README.md) usando [la plantilla](../adr/0000-plantilla.md).
 - Documentar las reglas de negocio por dominio/feature dentro de `docs/requirements/` (un archivo por dominio conforme crezca el proyecto) para evitar repeticiones y saturación.
-- Mantener los procedimientos operativos en [docs/operations/](../operations/README.md) y los resultados verificados en `docs/reports/`.
-- Nombrar los documentos dentro de `docs/plans/` con prefijo claro según su tipo:
-  - `fase-<N>-<nombre>.md`: plan general de una fase.
+- Mantener los procedimientos operativos en [docs/operations/](../operations/README.md) y los resultados verificados agrupados por fase en [docs/reports/](../reports/README.md) (`docs/reports/fase-<N>/`).
+- Organizar `docs/plans/` con un plan maestro en la raíz por fase (`fase-<N>-<nombre>.md`) y una subcarpeta `docs/plans/fase-<N>/` para sus planes detallados con prefijo según su tipo:
   - `feature-<app>-<nombre>.md`: plan de desarrollo de una app o funcionalidad.
   - `test-<alcance>.md`: plan de pruebas.
   - `fix-<tema>.md`: plan de corrección de errores.

@@ -1,6 +1,7 @@
+from django.contrib import admin
 from django.db import DatabaseError, connection
 from django.http import JsonResponse
-from django.urls import path
+from django.urls import include, path
 from django.views.decorators.http import require_safe
 
 
@@ -19,4 +20,10 @@ def health(_request):
 
 urlpatterns = [
     path("health/", health, name="health"),
+    path("admin/", admin.site.urls),
+    path("audit/", include("apps.audit.urls")),
+    path("tables/", include("apps.tables.urls")),
+    path("menu/", include("apps.menu.urls")),
+    path("orders/", include("apps.orders.urls")),
+    path("", include("apps.accounts.urls")),
 ]

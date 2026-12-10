@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Inicio — POSRest{% endblock %}
+
+{% block content %}
+<section class="card">
+  <h1>Panel operativo</h1>
+  <p>Sesión activa como <strong>{{ user.username }}</strong> con rol <strong>{{ user.get_role_display }}</strong>.</p>
+
+  <div class="actions">
+    {% if can_manage_users %}
+    <a class="btn btn-primary" href="{% url 'accounts:user_list' %}">Administrar usuarios</a>
+    {% endif %}
+    {% if user.is_active and perms.tables.view_table %}
+    <a class="btn btn-secondary" href="{% url 'tables:list' %}">Mesas</a>
+    {% endif %}
+    {% if user.is_active and perms.tables.manage_tables %}
+      {% if user.role == "admin" or user.role == "manager" %}
+      <a class="btn btn-secondary" href="{% url 'tables:manage' %}">Administrar mesas</a>
+      {% endif %}
+    {% endif %}
+    {% if user.is_active and perms.menu.view_menu %}
+    <a class="btn btn-secondary" href="{% url 'menu:list' %}">Menú</a>
+    {% endif %}
+    {% if user.is_active and perms.menu.manage_menu %}
+      {% if user.role == "admin" or user.role == "manager" %}
+      <a class="btn btn-secondary" href="{% url 'menu:manage' %}">Administrar menú</a>
+      {% endif %}
+    {% endif %}
+    {% if user.is_active and perms.orders.view_order %}
+    <a class="btn btn-secondary" href="{% url 'orders:board' %}">Órdenes</a>
+    {% endif %}
+    {% if perms.audit.view_audit_log %}
+      {% if user.role == "admin" or user.role == "manager" %}
+      <a class="btn btn-secondary" href="{% url 'audit:event_list' %}">Bitácora de auditoría</a>
+      {% endif %}
+    {% endif %}
+    {% if user.is_admin_role and user.is_staff %}
+    <a class="btn btn-secondary" href="{% url 'admin:index' %}">Panel Django Admin</a>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

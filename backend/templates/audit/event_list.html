@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+
+{% block title %}Bitácora de auditoría · POSRest{% endblock %}
+
+{% block content %}
+<section class="card">
+  <h1>Bitácora de auditoría</h1>
+  <p>Fecha operativa de Ciudad de México.</p>
+  <form method="get" action="{% url 'audit:event_list' %}">
+    {{ form.non_field_errors }}
+    {% for field in form.visible_fields %}
+    <p>
+      {{ field.label_tag }} {{ field }}
+      {{ field.errors }}
+    </p>
+    {% endfor %}
+    <div class="actions">
+      <button class="btn btn-primary" type="submit">Filtrar</button>
+      <a class="btn btn-secondary" href="{% url 'audit:event_list' %}">Limpiar filtros</a>
+    </div>
+  </form>
+</section>
+
+{% if events %}
+<section class="card">
+  <table>
+    <thead>
+      <tr>
+        <th scope="col">Fecha y hora</th>
+        <th scope="col">Acción</th>
+        <th scope="col">Actor</th>
+        <th scope="col">Referencia</th>
+        <th scope="col">Cambio y motivo</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for event in events %}
+      <tr>
+        <td>{{ event.occurred_at|date:"d/m/Y H:i:s" }}</td>
+        <td>{{ event.action_label }}</td>
+        <td>{% if event.actor %}{{ event.actor.username }} (#{{ event.actor_id }}){% else %}Sistema{% endif %}</td>
+        <td>
+          {{ event.entity_type }} #{{ event.entity_id }}
+          {% if event.order_id %}<br>Orden #{{ event.order_id }}{% endif %}
+        </td>
+        <td>
+          {% if event.previous_state or event.new_state %}
+          {{ event.previous_state|default:"—" }} → {{ event.new_state|default:"—" }}
+          {% endif %}
+          {% if event.reason_label %}<br>{{ event.reason_label }}{% endif %}
+          {% if event.metadata %}
+          <details>
+            <summary>Datos del evento</summary>
+            <dl>
+              {% for key, value in event.metadata.items %}
+              <dt>{{ key }}</dt>
+              <dd>{{ value }}</dd>
+              {% endfor %}
+            </dl>
+          </details>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% if next_query %}
+  <div class="actions">
+    <a class="btn btn-secondary" href="?{{ next_query }}">Página siguiente</a>
+  </div>
+  {% endif %}
+</section>
+{% elif not form.errors %}
+<section class="card"><p>No hay eventos para los filtros seleccionados.</p></section>
+{% endif %}
+{% endblock %}

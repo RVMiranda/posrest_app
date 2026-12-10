@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Usuarios — POSRest{% endblock %}
+
+{% block content %}
+<section class="card">
+  <h1>Usuarios del sistema</h1>
+  <table>
+    <thead>
+      <tr>
+        <th>Usuario</th>
+        <th>Nombre</th>
+        <th>Rol</th>
+        <th>PIN</th>
+        <th>Estado</th>
+        <th>Acciones</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for item in users %}
+      <tr>
+        <td>{{ item.username }}</td>
+        <td>{{ item.get_full_name|default:"—" }}</td>
+        <td>{{ item.get_role_display }}</td>
+        <td>{% if item.has_pin %}Configurado{% else %}Sin PIN{% endif %}</td>
+        <td>{% if item.is_active %}Activo{% else %}Baja{% endif %}</td>
+        <td>
+          {% if can_change_user_roles and item.pk != user.pk and not item.is_superuser %}
+          <a class="btn btn-secondary" href="{% url 'accounts:user_change_role' item.pk %}">Cambiar rol</a>
+          {% endif %}
+          {% if item.is_active and item.pk != user.pk %}
+            {% if user.is_admin_role or not item.is_admin_role %}
+            <form method="post" action="{% url 'accounts:user_deactivate' item.pk %}">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-danger">Dar de baja</button>
+            </form>
+            {% endif %}
+          {% endif %}
+        </td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="6">No hay usuarios registrados.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section class="card">
+  <h2>Nuevo usuario</h2>
+  <form method="post" novalidate>
+    {% csrf_token %}
+    {{ form.as_p }}
+    <button type="submit" class="btn btn-primary">Crear usuario</button>
+  </form>
+</section>
+{% endblock %}

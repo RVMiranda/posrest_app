@@ -17,14 +17,29 @@ Se utilizará **Django Templates + HTMX + Alpine.js puntual + CSS moderno** serv
 
 ## Límites del primer flujo e integridad
 
-Las apps de dominio se incorporarán gradualmente comenzando por la gestión de usuarios, inicio de sesión y roles, seguidas por el flujo `mesa → orden → comanda` conforme se validen reglas con el cliente.
+Las apps de dominio se incorporarán gradualmente por fase respetando un grafo acíclico de dependencias ([Fase 2 — Auditoría](../plans/fase-2-auditoria.md) → [Fase 3 — Catálogos](../plans/fase-3-catalogos.md) → [Fase 4 — Órdenes y cobros](../plans/fase-4-ordenes-y-cobros.md)):
+
+```mermaid
+flowchart LR
+  orders[apps/orders] --> tables[apps/tables]
+  orders --> menu[apps/menu]
+  orders --> audit[apps/audit]
+  orders --> accounts[apps/accounts]
+  tables --> accounts
+  tables --> audit
+  menu --> accounts
+  menu --> audit
+  audit --> accounts
+```
+
+`tables`, `menu` y `audit` nunca importan `orders`. La autorización usa permisos granulares de Django para permitir ampliar roles o estaciones en el futuro sin reescribir servicios.
 
 Al implementar estos dominios:
 - Las vistas recibirán, autorizarán y validarán solicitudes.
 - Los servicios coordinarán acciones con efectos sobre varios registros dentro de transacciones cortas.
 - PostgreSQL protegerá las invariantes mediante restricciones, bloqueos explícitos y claves de idempotencia contra duplicados o condiciones de carrera.
 - Los efectos externos (como impresión) contarán con reintentos controlados fuera de la transacción principal.
-- Las operaciones críticas emitirán registro de auditoría trazable (`posrest.audit` y almacenamiento auditable).
+- Las operaciones críticas que consuman `apps/audit` comparten transacción e instante con la bitácora de solo inserción en PostgreSQL. El logger `posrest.audit` emite el resumen después del commit. Ver [ADR-0004](../adr/0004-auditoria-persistente.md).
 
 ## Decisiones pendientes de despliegue
 

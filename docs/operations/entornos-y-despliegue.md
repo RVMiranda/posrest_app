@@ -1,44 +1,60 @@
 # Entornos de desarrollo y producción
 
-## Desarrollo local (Windows + PowerShell)
+Desarrollo y producción comparten la base [compose.yaml](../../compose.yaml), pero operan completamente **aislados** en proyecto Compose, volumen de PostgreSQL, puerto, archivo de entorno y credenciales de base de datos.
 
-Docker Compose carga automáticamente `compose.yaml` y `compose.override.yaml`.
+| Aspecto | Desarrollo (`posrest-dev`) | Producción (`posrest-prod`) |
+| --- | --- | --- |
+| Archivos Compose | `compose.yaml` + `compose.override.yaml` (automático) | `compose.yaml` + `compose.prod.yaml` (explícito) |
+| Archivo de entorno | `.env` (plantilla [.env.example](../../.env.example)) | `.env.prod` (plantilla [.env.prod.example](../../.env.prod.example)) |
+| Base de datos | `posrest` por defecto | `POSTGRES_DB` obligatorio, `posrest_prod` en la plantilla |
+| Volumen PostgreSQL | `posrest-dev_postgres_data_dev` | `posrest-prod_postgres_data_prod` |
+| Puerto local por defecto | `127.0.0.1:8000` (`POSREST_PORT`) | `127.0.0.1:8001` (`POSREST_PROD_PORT`) |
+| Imagen / WSGI | `posrest-web:dev` (`runserver`) | `posrest-web:prod` (`gunicorn`) |
+| Roles PostgreSQL | `POSTGRES_USER` (desarrollo) | Separados: `bootstrap`, `migrator` (DDL) y `app` (sin DDL) |
 
-- Usa `requirements/dev.txt` y `config.settings.development`.
-- Ejecuta `runserver` con recarga automática al editar archivos en `backend/`.
-- Monta `./backend` con permisos de lectura y escritura para poder crear y aplicar migraciones durante el desarrollo.
+> Si necesitas conservar los datos de `posrest-app_postgres_data`, respalda primero el [proyecto anterior](respaldos-y-restauracion.md#respaldo-del-proyecto-anterior-posrest-app) mientras su base esté activa. Antes de levantar `posrest-dev` en el puerto `8000`, detén el proyecto anterior con `docker compose -p posrest-app stop`. El volumen anterior conserva su nombre y sus datos.
 
-Comandos habituales:
+## 1. Desarrollo (`posrest-dev`)
 
 ```powershell
 docker compose config --quiet
 docker compose up --build --wait
-docker compose exec web python manage.py check
-docker compose exec web python manage.py makemigrations
 docker compose exec web python manage.py migrate
+docker compose exec web python manage.py sync_roles
+docker compose exec web python manage.py check
 ```
 
-## Producción (validación y arranque)
+## 2. Producción (`posrest-prod`) con separación de credenciales PostgreSQL
 
-Producción utiliza explícitamente `compose.yaml` + `compose.prod.yaml` (omitiendo `compose.override.yaml`).
-
-- Usa `requirements/prod.txt` (`gunicorn`) y `config.settings.production`.
-- Configura `restart: unless-stopped` en `db` y `web` para recuperación tras fallos o reinicios del motor de contenedores.
-- Requiere definir `DJANGO_ALLOWED_HOSTS` y credenciales de producción independientes en `.env`.
-
-Validación de configuración:
+1. Crea `.env.prod` a partir de [.env.prod.example](../../.env.prod.example). Define `POSTGRES_DB` una vez para `db`, `web` y `migrate`. Compose rechaza un valor vacío o ausente. Usa contraseñas únicas y distintas para:
+   - `POSTGRES_USER` / `POSTGRES_PASSWORD`: inicialización de PostgreSQL y respaldos.
+   - `POSTGRES_MIGRATOR_USER` / `POSTGRES_MIGRATOR_PASSWORD`: migraciones DDL (`migrate`).
+   - `POSTGRES_APP_USER` / `POSTGRES_APP_PASSWORD`: ejecución cotidiana de Django (`web`), **sin permisos DDL** (`CREATE`/`ALTER`/`DROP` rechazados).
+2. Compose monta [infra/postgres/init-roles.sh](../../infra/postgres/init-roles.sh) solo en producción. Al inicializar un volumen nuevo, el script crea y sincroniza automáticamente ambos roles con `ALTER DEFAULT PRIVILEGES` para que cada tabla creada por `migrator` otorgue `SELECT, INSERT, UPDATE, DELETE` a `app`.
+3. Comandos explícitos de producción:
 
 ```powershell
-docker compose -f compose.yaml -f compose.prod.yaml config --quiet
+# Validar configuración
+docker compose -f compose.yaml -f compose.prod.yaml --env-file .env.prod config --quiet
+
+# Levantar base de datos (y aprovisionar roles en primer arranque)
+docker compose -f compose.yaml -f compose.prod.yaml --env-file .env.prod up -d db --wait
+
+# Aplicar migraciones con la credencial dedicada (migrator)
+docker compose -f compose.yaml -f compose.prod.yaml --env-file .env.prod --profile ops run --rm --build migrate
+
+# Levantar la aplicación y sincronizar permisos creados por migrate
+docker compose -f compose.yaml -f compose.prod.yaml --env-file .env.prod up -d --build --wait web
+docker compose -f compose.yaml -f compose.prod.yaml --env-file .env.prod exec web python manage.py sync_roles
 ```
 
-## Migraciones seguras
+### Validación de permisos mínimos en PostgreSQL
 
-- **Desarrollo:** permitidas con `docker compose exec web python manage.py makemigrations` y `migrate` tras revisar el impacto de cada migración.
-- **Producción:** nunca aplicar migraciones destructivas sin respaldo verificado previo ni aprobación del PM. Antes de liberar, validar con `python manage.py migrate --check` y utilizar una credencial dedicada con privilegios DDL separada del usuario de ejecución cotidiana.
+- Con `POSTGRES_APP_USER` (`web`): `manage.py check`, `/health/` y lecturas/escrituras DML funcionan normalmente, mientras que un intento de `CREATE TABLE` es rechazado por PostgreSQL (`permission denied for schema public`).
+- Con `POSTGRES_MIGRATOR_USER` (`--profile ops run --rm migrate`), la credencial dedicada aplica las migraciones. Compose pasa a `migrate` el nombre del rol cotidiano como `POSTGRES_AUDIT_RUNTIME_ROLE` para restringir la tabla de auditoría a consultas e inserciones.
+- En la bitácora, el rol cotidiano carece de `UPDATE`, `DELETE` y `TRUNCATE`. Una reejecución autorizada de `init-roles.sh` conserva esa excepción. Ver [reporte de Fase 2](../reports/fase-2/README.md).
 
-## Pendiente para servidor físico Windows
+## 3. Pendiente para servidor físico Windows (fase de despliegue)
 
-Antes de liberar en el restaurante se debe documentar y probar en el hardware real:
-- Estrategia de arranque desatendido tras reinicio eléctrico en la edición exacta de Windows (o evaluación de servidor/VM Linux).
-- Proxy inverso con HTTPS en LAN y separación de red operativa e invitados.
+- Proxy inverso con HTTPS en LAN, validación de `X-Forwarded-Proto`, publicación de estáticos (`collectstatic`) y `SECURE_HSTS_SECONDS` una vez verificado el certificado interno.
+- Arranque desatendido tras reinicio eléctrico en la edición exacta de Windows del establecimiento (o evaluación de servidor/VM Linux).

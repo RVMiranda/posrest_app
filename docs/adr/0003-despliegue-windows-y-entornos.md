@@ -15,7 +15,7 @@ El proyecto necesita separar claramente desarrollo y producción sin perder comp
 
 ## Decisión
 
-- Fijar `TIME_ZONE = "America/Mexico_City"` con `USE_TZ = True` en Django y `TZ` / `PGTZ` en `America/Mexico_City` en contenedores y sesión PostgreSQL.
+- Fijar `TIME_ZONE = "America/Mexico_City"` con `USE_TZ = True` en Django, `DATABASES["default"]["TIME_ZONE"] = TIME_ZONE` para que la sesión de PostgreSQL opere en la misma zona horaria sin opciones redundantes, y `TZ` / `PGTZ` en `America/Mexico_City` en los contenedores.
 - Separar dependencias en `requirements/base.txt`, `requirements/dev.txt` y `requirements/prod.txt` (heredando de `base.txt`).
 - Mantener un `compose.yaml` base con `compose.override.yaml` (desarrollo con `runserver`/recarga automática y código montado con escritura para permitir `makemigrations`) y `compose.prod.yaml` (producción con `gunicorn`, `restart: unless-stopped` y `config.settings.production`).
 - Continuar el enfoque en servidor Windows para esta etapa, dejando documentada la evaluación de arranque desatendido y las alternativas (VM Linux o servidor dedicado Linux) para la etapa de despliegue.
