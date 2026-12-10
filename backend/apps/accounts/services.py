@@ -26,17 +26,24 @@ MANAGE_TABLES = ("tables", "table", "manage_tables")
 VIEW_MENU = ("menu", "product", "view_menu")
 MANAGE_MENU = ("menu", "product", "manage_menu")
 TOGGLE_AVAILABILITY = ("menu", "product", "toggle_availability")
+ORDER_PERMISSIONS = tuple(
+    ("orders", "order", codename)
+    for codename in (
+        "view_order", "create_order", "manage_pending_items", "emit_ticket",
+        "record_ticket_print", "reprint_ticket", "mark_delivered",
+    )
+)
 
 ROLE_PERMISSIONS = {
     User.Role.ADMIN: (
         MANAGE_STAFF_USERS, ASSIGN_ADMIN_ROLE, VIEW_AUDIT_LOG, VIEW_TABLE, MANAGE_TABLES,
-        VIEW_MENU, MANAGE_MENU, TOGGLE_AVAILABILITY,
+        VIEW_MENU, MANAGE_MENU, TOGGLE_AVAILABILITY, *ORDER_PERMISSIONS,
     ),
     User.Role.MANAGER: (
         MANAGE_STAFF_USERS, VIEW_AUDIT_LOG, VIEW_TABLE, MANAGE_TABLES,
-        VIEW_MENU, MANAGE_MENU, TOGGLE_AVAILABILITY,
+        VIEW_MENU, MANAGE_MENU, TOGGLE_AVAILABILITY, *ORDER_PERMISSIONS,
     ),
-    User.Role.WAITER: (VIEW_TABLE, VIEW_MENU),
+    User.Role.WAITER: (VIEW_TABLE, VIEW_MENU, *ORDER_PERMISSIONS),
 }
 
 

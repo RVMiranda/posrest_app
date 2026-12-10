@@ -1,46 +1,25 @@
-# Plan de módulo 4 — `apps/orders` (Excepciones, cancelación con motivo y auditoría)
+# Plan de módulo — Excepciones y auditoría de órdenes
 
-- **Fase:** [Fase 4 — Órdenes y cobros](../fase-4-ordenes-y-cobros.md) (entrega 2 de 3; secuencial después de `feat/orders-capture-tickets`)
-- **Rama sugerida:** `feat/orders-exceptions-audit` (desde `develop`)
+- **Fase:** [Fase 4 — Órdenes y cobros](../fase-4-ordenes-y-cobros.md), PR 2 de 3.
+- **Rama:** `feat/orders-exceptions-audit` desde `develop`, tras integrar Captura.
 
-## 1. Objetivo
+## 1. Retiro de entradas enviadas
 
-Blindar la integridad operativa y antifraude sobre entradas ya enviadas a cocina (`in_preparation`) o entregadas (`delivered`): prohibir su edición o borrado físico, habilitar únicamente su retiro controlado con motivo obligatorio y autorización granular en servidor, y registrar cada evento de forma silenciosa en `apps/audit`.
+- Las entradas selladas conservan producto, precio, cantidad y comanda. El retiro cambia su estado a `cancelled` y mantiene la fila.
+- Confirmar quién puede autorizar el retiro. Propuesta inicial para aprobar antes de habilitarlo: `orders.cancel_sent_item` para Administrador y Gerente; Mesero solicita la corrección al responsable. Confirmar catálogo de motivos, si una comanda pendiente o incierta se puede descartar, y si cocina recibe aviso impreso.
+- `cancel_sent_order_item` comprueba rol, permiso, alcance y motivo. Bloquea orden y entrada. Habilita la transición desde `in_preparation` o `delivered` según política aprobada. Conserva `cancelled_at`, `cancelled_by`, `cancellation_reason_code` y `updated_at`. La BD exige actor, fecha y motivo válido para filas canceladas. Repetición equivalente no genera otro evento; un motivo distinto sobre una cancelación ya registrada se rechaza.
+- La entrada cancelada deja de contribuir al total. Rechazar si la orden ya se liquidó. Antes de habilitar PR 3, integrar las guardas bajo el mismo bloqueo de orden para impedir retiros que dejen pagos o reservas por encima del total o que afecten unidades asignadas. La política provisional de [Cobros](feature-orders-cierre-y-cobros.md) congela el total mientras hay reservas o cobros. No resolver diferencias con conversiones, ajustes o devoluciones automáticas.
+- **Decisión de cierre de una orden abandonada:** definir cómo liberar una mesa ocupada por una orden vacía o con todas sus entradas canceladas. Propuesta para aprobación: operación expresa de cancelación de orden, con permiso y motivo, si el total es cero, no hay entradas activas y no hay dinero ni reservas. Si se aprueba, añadir el estado y ajustar restricciones y auditoría en el mismo PR. Mientras tanto no liberar una cuenta por el mero hecho de tener saldo cero.
 
-## 2. Dependencias
+## 2. Contrato con auditoría y permisos
 
-- **Depende de:** Plan 1 (`apps/audit`) y Plan 3 (`apps/orders` base) integrados en `develop`.
+- Declarar `("orders", "order", "cancel_sent_item")` y asignarlo en `sync_roles` conforme a la decisión. Las verificaciones de alcance se reutilizan del PR 1.
+- `item_cancelled`, entidad `order_item`, estados anteriores `in_preparation` y `delivered`, estado nuevo `cancelled`. Motivos candidatos: `wrong_preparation`, `wrong_order`, `customer_changed_mind` y `other`. Admitir solo los aprobados. Metadata: `product_id:int`, `quantity:int`, `amount:str`. Usar el importe congelado de las unidades retiradas. Vincular `order_id` y usar el instante de cancelación.
+- Si se aprueba la cancelación de orden vacía, declarar una acción `order_cancelled` y permiso dedicado, con los estados de origen autorizados, motivo y actor. El mesero no tiene acceso a los eventos de auditoría. Los operadores ven los resultados y errores que necesitan para trabajar.
 
-## 3. Alcance de diseño
+## 3. Pruebas de aceptación
 
-### Reglas de integridad y servicio (`backend/apps/orders/services.py`)
-- `cancel_sent_order_item(*, actor, item_id, reason, reason_category="")`:
-  - Verifica permiso granular `orders.cancel_sent_item` en servidor (por defecto asignado a `Administrador` y `Gerente`, y configurable si el cliente autoriza al `Mesero` con motivo registrado).
-  - Bloquea `Order` y `OrderItem` con `select_for_update()` dentro de `transaction.atomic()`.
-  - Rechaza si `reason.strip()` está vacío (`ValidationError`), si el ítem no está en `in_preparation` o `delivered`, o si la orden ya está `paid`.
-  - Conserva el registro original de `OrderItem`, cambia `status` a `cancelled`, guarda `cancelled_by`, `cancelled_at` y `cancellation_reason` (protegido por `CheckConstraint` en PostgreSQL).
-  - Excluye el ítem cancelado del saldo vigente de la orden, conservando visible en auditoría el monto cancelado y el estado previo (`in_preparation` vs. `delivered`).
-  - Registra `item_cancelled` mediante `record_audit_event` dentro de la misma transacción, con el instante de la cancelación, los estados, `reason_code` y los datos de producto, cantidad e importe que permita el contrato.
-
-### Catálogo inicial de motivos sugeridos (configurable)
-- `wrong_preparation` ("Mala preparación")
-- `wrong_order` ("Orden incorrecta")
-- `customer_changed_mind` ("Cambio solicitado por cliente")
-- `other` ("Otro — requiere detalle obligatorio")
-
-### Seguridad y visibilidad
-- El mesero **no** recibe pantallas ni alertas que expongan la bitácora de auditoría.
-- Gerente y Administrador pueden revisar cancelaciones y cambios de estado por orden desde `/audit/` (Plan 1) filtrando por `order_id` o `action=item_cancelled`.
-
-## 4. Criterios de aceptación y pruebas en PostgreSQL
-
-- No existe ninguna ruta HTTP ni servicio que modifique producto/cantidad o borre físicamente una entrada `in_preparation` o `delivered`.
-- Intentar cancelar sin motivo falla tanto en validación de servicio como por `CheckConstraint` de PostgreSQL.
-- Cancelar una entrada confirmada genera exactamente un `AuditEvent` persistente y un log en `posrest.audit`; un rollback simulado no deja ninguno de los dos.
-- Un usuario sin `orders.cancel_sent_item` recibe HTTP `403` y queda registrado el intento denegado en `posrest.audit`.
-- Dos intentos concurrentes de cancelar la misma entrada no generan eventos duplicados ni saldo negativo.
-
-## 5. Adaptabilidad futura
-
-- Si el cliente exige autorización en sitio de Gerente mediante PIN (4–6 dígitos) en la estación del mesero, `cancel_sent_order_item` ya acepta separar `requested_by` y `authorized_by` reutilizando `User.check_pin()` de Fase 1.
-- Si cocina requiere ticket físico de aviso de cancelación, se conecta al adaptador `TicketPrinter` del Plan 3 sin alterar la lógica transaccional.
+- Rechazo de la edición y el borrado de entradas selladas, tanto por API HTTP como por servicio.
+- Motivo ausente o no admitido, falta de permiso o de alcance, e intento sobre orden liquidada. Ningún rechazo altera saldo, estado ni bitácora de éxito.
+- Dos retiros concurrentes del mismo ítem dejan una sola transición y un solo evento. Probar fecha operativa, pérdida por rollback, conservación de la comanda y ajuste del importe exacto.
+- Al integrar PR 3, probar retiro frente a creación de una reserva y cobro simultáneo. Ningún intercalado deja inválida la cobertura monetaria o de unidades.

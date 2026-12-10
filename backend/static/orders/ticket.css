@@ -1,0 +1,51 @@
+@media print {
+  @page {
+    margin: 0;
+  }
+
+  body {
+    margin: 0;
+    background: white;
+    color: black;
+  }
+
+  .container {
+    max-width: none;
+    padding: 0;
+  }
+
+  .ticket-controls,
+  .ticket-screen-only {
+    display: none;
+  }
+
+  .ticket-paper {
+    border: none;
+    margin: 0;
+    padding: 3mm;
+    overflow-wrap: anywhere;
+    font-size: 10pt;
+  }
+
+  .ticket-width-58 {
+    width: 58mm;
+  }
+
+  .ticket-width-80 {
+    width: 80mm;
+  }
+
+  .ticket-paper h1 {
+    font-size: 13pt;
+  }
+
+  .ticket-paper ul {
+    list-style: none;
+    padding-left: 0;
+  }
+
+  .ticket-paper li {
+    break-inside: avoid;
+    padding-bottom: 2mm;
+  }
+}
