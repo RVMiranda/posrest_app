@@ -1,0 +1,90 @@
+<div id="order-panel">
+  <section class="card">
+    <h1>Orden {{ order.pk }} · Mesa {{ order.table.code }}</h1>
+    <p>{{ order.get_status_display }} · {{ order.get_payment_status_display }}</p>
+    {% if not order.table.is_active %}<p>La mesa está inactiva. La captura se reanuda al reactivarla.</p>{% endif %}
+    <a class="btn btn-secondary" href="{% url 'orders:board' %}">Volver a mesas</a>
+    <h2>Entradas</h2>
+    {% if can_emit and has_drafts %}
+    <form id="emit-ticket" method="post" action="{% url 'orders:ticket_emit' order.pk %}">
+      {% csrf_token %}
+      <input type="hidden" name="idempotency_key" value="{{ emission_key }}">
+    </form>
+    {% endif %}
+    <div class="catalog-table">
+      <table aria-label="Entradas de la orden">
+        <thead>
+          <tr>
+            {% if can_emit and has_drafts %}<th scope="col">Incluir en comanda</th>{% endif %}
+            <th scope="col">Producto</th><th scope="col">Cantidad</th><th scope="col">Subtotal</th><th scope="col">Estado</th><th scope="col">Acciones</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in items %}
+          <tr>
+            {% if can_emit and has_drafts %}
+            <td>
+              {% if item.is_unissued %}
+              <input type="checkbox" form="emit-ticket" name="item_ids" value="{{ item.pk }}" aria-label="Incluir {{ item.product_name_snapshot }}">
+              {% endif %}
+            </td>
+            {% endif %}
+            <th scope="row">{{ item.product_name_snapshot }}{% if item.notes %}<br><small>{{ item.notes }}</small>{% endif %}</th>
+            <td>{{ item.quantity }}</td><td>{{ item.subtotal|floatformat:2 }}</td>
+            <td>
+              {% if item.status == "pending" and item.kitchen_ticket_id %}En espera de impresión{% else %}{{ item.get_status_display }}{% endif %}
+              {% if item.kitchen_ticket_id %}<br><a href="{% url 'orders:ticket_print' item.kitchen_ticket_id %}">Comanda {{ item.kitchen_ticket.number }}</a>{% endif %}
+            </td>
+            <td>
+              <div class="catalog-actions">
+                {% if can_capture and item.is_unissued %}
+                <a class="btn btn-secondary" href="{% url 'orders:item_edit' order.pk item.pk %}">Editar</a>
+                <form method="post" action="{% url 'orders:item_remove' order.pk item.pk %}">
+                  {% csrf_token %}
+                  <input type="hidden" name="expected_updated_at" value="{{ item.updated_at|date:'c' }}">
+                  <button class="btn btn-secondary" type="submit">Quitar</button>
+                </form>
+                {% endif %}
+                {% if can_deliver and item.status == "in_preparation" %}
+                <form method="post" action="{% url 'orders:item_deliver' order.pk item.pk %}">
+                  {% csrf_token %}
+                  <button class="btn btn-primary" type="submit">Marcar entregada</button>
+                </form>
+                {% endif %}
+              </div>
+            </td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="5">Todavía no hay entradas.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p><strong>Total de la orden</strong> {{ total|floatformat:2 }}</p>
+    {% if can_emit and has_drafts %}
+    <button class="btn btn-primary" form="emit-ticket" type="submit">Emitir comanda</button>
+    {% endif %}
+  </section>
+  {% if can_capture %}
+  <section class="card">
+    <h2>Agregar entrada</h2>
+    {% url 'orders:item_add' order.pk as add_url %}
+    <form method="post" action="{{ add_url }}" hx-post="{{ add_url }}" hx-target="#order-panel"
+          hx-swap="outerHTML" hx-disabled-elt="find button">
+      {% csrf_token %}
+      {{ add_form.as_p }}
+      <button class="btn btn-primary" type="submit">Agregar entrada</button>
+    </form>
+  </section>
+  {% endif %}
+  {% if tickets %}
+  <section class="card">
+    <h2>Comandas</h2>
+    <ul>
+      {% for ticket in tickets %}
+      <li><a href="{% url 'orders:ticket_print' ticket.pk %}">Comanda {{ ticket.number }}</a> · {{ ticket.get_print_status_display }}</li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+</div>

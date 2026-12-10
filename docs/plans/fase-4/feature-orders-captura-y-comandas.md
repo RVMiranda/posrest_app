@@ -1,76 +1,55 @@
-# Plan de módulo 3 — `apps/orders` (Captura, comandas idempotentes y entregas)
+# Plan de módulo — Captura, comandas y entregas
 
-- **Fase:** [Fase 4 — Órdenes y cobros](../fase-4-ordenes-y-cobros.md) (entrega 1 de 3; requiere Fases 2 y 3 integradas en `develop`)
-- **Rama sugerida:** `feat/orders-capture-tickets` (desde `develop`)
+- **Fase:** [Fase 4 — Órdenes y cobros](../fase-4-ordenes-y-cobros.md), PR 1 de 3.
+- **Rama:** `feat/orders-capture-tickets` desde `develop`.
+- **Dependencias:** `accounts`, `audit`, `tables` y `menu`.
 
-## 1. Objetivo
+## 1. Modelo e invariantes
 
-Implementar el núcleo operativo `mesa → orden → comanda → entrega por entrada`: abrir o recuperar la orden de una mesa, capturar entradas con precio congelado, emitir comandas de forma idempotente solo con entradas nuevas, imprimir en formato ticket desacoplado del hardware y marcar entregas individuales por entrada manteniendo la orden abierta para nuevos pedidos.
+| Modelo | Contrato |
+| --- | --- |
+| `Order` | FK protegida a mesa y `opened_by`. Estado operativo `open`/`closed` y financiero `unpaid`/`partial`/`paid`, con comprobaciones de valores. Unicidad parcial `orders_order_one_current_per_table` por mesa cuando `status IN (open, closed)` y `payment_status IN (unpaid, partial)`. `closed` requiere `closed_at`; `open` requiere `closed_at` nulo. `paid` requiere `closed` y `paid_at`, que permanece nulo en los demás estados. `assigned_waiter` se incorpora si se aprueba alcance por asignación. |
+| `OrderItem` | FK protegida a orden y producto. Conserva nombre y precio unitario de catálogo, cantidad positiva, notas operativas, fecha de alta y cambio. Estados `pending`, `in_preparation`, `delivered`; la cancelación de entradas emitidas se habilita en PR 2. FK nullable protegida a comanda. Una fila pendiente sin comanda es editable. Una fila con comanda está sellada aunque aún espere impresión. Preparación y entrega requieren comanda. Entrega guarda actor y fecha. |
+| `KitchenTicket` | FK protegida a orden, actor e instante de emisión, número positivo único por orden asignado bajo su bloqueo, clave de intención única por orden y estado de impresión validado en BD. Conserva `printed_at` de la primera impresión confirmada. Cada intento explícito usa identificador propio y resultado codificado. Registrar resultados e identificar reimpresiones sin almacenar notas libres. |
 
-## 2. Dependencias
+El servicio comprueba que cada entrada pertenece a la orden de su comanda. La impresión recupera el mismo documento con el número y valores congelados en la emisión, incluso si luego se registra una cancelación. Ninguna ruta operativa elimina órdenes o comandas.
 
-- **Depende de:** `apps/accounts`, `apps/audit`, `apps/tables`, `apps/menu`.
-- **Bloquea a:** Planes 4 y 5 (deben construirse sobre esta migración base de `apps/orders`).
+## 2. Servicios y flujo de impresión
 
-## 3. Alcance de diseño
+- `open_order` bloquea `Table`, busca la orden vigente y la devuelve si el actor tiene acceso. Si quedó liquidada mientras esperaba, vuelve a evaluar ocupación. Si no hay vigente, solo abre en una mesa activa. Si la mesa se dio de baja con orden vigente, conservar acceso a la operación pendiente de resolución. Propuesta conservadora: permitir consulta, entrega de lo ya enviado y cobro, y bloquear nuevas capturas hasta reactivar la mesa. Proteger carreras con la unicidad parcial.
+- `add_order_item` bloquea la orden y revalida mesa operable para captura según la política aprobada, más producto activo, disponible y categoría activa bajo los bloqueos descritos en el plan maestro. Congela nombre y precio. `update_pending_item` y `remove_pending_item` exigen orden abierta y entrada pendiente sin comanda. Para una corrección de producto se toma un nuevo precio solo antes de la emisión. Comprobar versión leída bajo bloqueo en ediciones, para evitar sobrescritura de dos estaciones.
+- `emit_kitchen_ticket` bloquea la orden, requiere que esté abierta y sella solo las entradas nuevas seleccionadas, elegibles y de la misma orden. Usar la lista de IDs de la solicitud como parte de la intención. Repetir clave e intención devuelve la misma comanda. Repetir clave con otras entradas falla con conflicto. Una clave distinta tampoco puede reenviar entradas selladas.
+- **Propuesta V1 para validar en la estación:** emisión sella la comanda en PostgreSQL, y la confirmación manual de primera impresión cambia sus entradas selladas de `pending` a `in_preparation`. Abrir la vista o el diálogo del navegador, o cerrarlo, no confirma impresión. Fallo o resultado incierto conserva el documento para reintento deliberado. Registrar un intento con resultado `printed`, `failed` o `uncertain`, y distinguir reintento de reimpresión tras la primera confirmación. Un intento posterior fallido no borra una impresión confirmada ni retrocede entradas. Evitar reintentos automáticos que puedan imprimir duplicados.
+- `mark_item_delivered` requiere entrada en preparación. Guarda actor y fecha; conserva la orden abierta o cerrada según su estado previo. El historial debe permitir finalizar la entrega de entradas ya enviadas si en PR 3 se habilita cobrar antes de servir.
+- Vista de impresión HTML/CSS local con `@media print` para 58/80 mm y CSRF en POST de confirmación. La interacción con el navegador o la impresora ocurre fuera de la transacción. Validar la impresora real antes de desplegar la estación.
 
-### Modelos e invariantes en PostgreSQL (`backend/apps/orders/models.py`)
-1. **`Order`:**
-   - `table` (`ForeignKey(tables.Table, on_delete=PROTECT)`).
-   - `opened_by` (`ForeignKey(AUTH_USER_MODEL, on_delete=PROTECT, related_name="opened_orders")`).
-   - `assigned_waiter` (`ForeignKey(AUTH_USER_MODEL, on_delete=PROTECT, null=True, blank=True, related_name="assigned_orders")`) — preparado por si el cliente restringe acceso por mesero.
-   - `status`: `open`, `closed`, `cancelled` (`CheckConstraint` de valores válidos).
-   - `payment_status`: `unpaid`, `partial`, `paid` (`CheckConstraint` de valores válidos, default `unpaid`).
-   - `opened_at`, `closed_at` (nullable), `paid_at` (nullable), `updated_at`.
-2. **`OrderItem` (Entrada individual):**
-   - `order` (`ForeignKey(Order, on_delete=CASCADE, related_name="items")`).
-   - `product` (`ForeignKey(menu.Product, on_delete=PROTECT)`).
-   - `product_name_snapshot` (`CharField(max_length=120)`) y `unit_price_snapshot` (`DecimalField(max_digits=10, decimal_places=2)`) congelados al capturar.
-   - `quantity` (`PositiveIntegerField`, `CheckConstraint(quantity__gt=0)`).
-   - `notes` (`CharField(max_length=255)`, blank=True).
-   - `status`: `pending`, `in_preparation`, `delivered`, `cancelled` (`CheckConstraint`).
-   - `kitchen_ticket` (`ForeignKey(KitchenTicket, on_delete=PROTECT, null=True, blank=True, related_name="items")`).
-   - `delivered_at`, `delivered_by` (nullable).
-   - Campos preparados para Plan 4: `cancelled_at`, `cancelled_by`, `cancellation_reason` (con `CheckConstraint`: si `status='cancelled'`, `cancellation_reason <> ''`).
-3. **`KitchenTicket` (Comanda):**
-   - `order` (`ForeignKey(Order, on_delete=CASCADE, related_name="tickets")`).
-   - `ticket_number` (`PositiveIntegerField`, único por orden: `UniqueConstraint(fields=["order", "ticket_number"])`).
-   - `idempotency_key` (`UUIDField` / `CharField`, `UniqueConstraint(fields=["order", "idempotency_key"])`).
-   - `print_status`: `pending_print`, `printed`, `print_failed`, `reprinted`.
-   - `print_attempts` (`PositiveIntegerField(default=0)`), `last_print_error` (`TextField(blank=True)`).
-   - `emitted_by`, `emitted_at`, `printed_at` (nullable).
+## 3. Permisos y auditoría
 
-### Servicios transaccionales (`backend/apps/orders/services.py`)
-- `open_order(*, actor, table_id)` → abre orden (`status=open`), audita `order_opened`.
-- `add_order_item(*, actor, order_id, product_id, quantity, notes="")` → bloquea `Order` con `select_for_update()`, exige `status=open` y producto activo/disponible, congela nombre y precio, crea `OrderItem(status=pending)`.
-- `update_or_remove_pending_item(...)` → solo permite editar/quitar entradas en estado `pending` (rechaza en servidor cualquier entrada `in_preparation`, `delivered` o `cancelled`).
-- `emit_kitchen_ticket(*, actor, order_id, idempotency_key)` → en `transaction.atomic()` con `select_for_update()` sobre `Order`:
-  - Si ya existe `KitchenTicket` con `(order_id, idempotency_key)`, devuelve esa misma comanda sin duplicar.
-  - Selecciona únicamente las entradas `pending` sin `kitchen_ticket`.
-  - Crea `KitchenTicket`, enlaza las entradas y las pasa a `in_preparation`, registra `ticket_emitted` mediante `record_audit_event` con la marca temporal de la emisión.
-- `mark_item_delivered(*, actor, item_id)` → exige `status=in_preparation`, pasa solo esa entrada a `delivered`, mantiene `Order.status=open`, audita `item_delivered`.
+Declarar en `Order.Meta.permissions` y `ROLE_PERMISSIONS` los triples `("orders", "order", codename)`. Asignar a Administrador, Gerente y Mesero para el alcance de objeto aprobado.
 
-### Adaptador de impresión desacoplado (`backend/apps/orders/printing.py`)
-- Interfaz mínima `TicketPrinter` + implementación V1 `BrowserPrintAdapter` (vista HTML/CSS `@media print` 80 mm / 58 mm en `/orders/tickets/<id>/print/` y endpoints explícitos para confirmar impresión o registrar fallo/reimpresión auditada).
-- Nunca ejecuta I/O de impresora dentro de `transaction.atomic()`.
+| Permiso | Operaciones |
+| --- | --- |
+| `view_order` | Tablero, detalle, fragmentos y vista de impresión dentro del alcance. |
+| `create_order`, `manage_pending_items` | Apertura y cambios de entradas sin comanda, respectivamente. |
+| `emit_ticket`, `record_ticket_print`, `reprint_ticket` | Emisión, confirmación de intentos y reimpresión explícita, respectivamente. |
+| `mark_delivered` | Registrar entrega. |
 
-### Interfaz operativa (Django Templates + HTMX + polling ligero)
-- Tablero de mesas (`/orders/tables/`) con polling ligero (`hx-trigger="every 5s"`) mostrando mesas libres/con orden abierta y conteo de entradas por estado.
-- Vista de detalle de orden (`/orders/<id>/`) con captura rápida vía HTMX, emisión de comanda y botón de entrega por entrada.
+El tablero con polling ligero muestra órdenes vigentes abiertas y cerradas pendientes de cobro. Django Admin ofrece consulta de solo lectura. Hasta confirmar el alcance por mesa, usar para desarrollo una política conservadora de Mesero sobre órdenes propias y validar si el negocio necesita relevo o acceso por estación antes de habilitarlo.
 
-### Permisos granulares
-- `orders.view_order`, `orders.create_order`, `orders.emit_ticket`, `orders.mark_delivered`, `orders.reprint_ticket` (asignados vía `sync_roles`).
+Registrar cada cambio real con actor, `order_id` e instante según el plan maestro. Los estados `None` representan alta o desaparición de una entrada sin comanda.
 
-## 4. Criterios de aceptación y pruebas en PostgreSQL
+| Acción | Entidad | Transición y metadata escalar permitida |
+| --- | --- | --- |
+| `order_opened` | `order` | `None → open`; `table_id:int`. |
+| `item_added`, `item_updated`, `item_removed` | `order_item` | `None → pending`, `pending → pending`, `pending → None`; `product_id:int`, `quantity:int`, `unit_price:str`. |
+| `ticket_emitted` | `kitchen_ticket` | `None → pending_print`; `ticket_number:int`, `item_count:int`. |
+| `ticket_print_recorded` | `kitchen_ticket` | Estado de impresión anterior y nuevo (`pending_print`, `print_failed`, `printed`); `ticket_number:int`, `attempt_number:int`, `outcome:str`, `is_reprint:bool`. |
+| `item_preparation_started`, `item_delivered` | `order_item` | `pending → in_preparation`, `in_preparation → delivered`; `ticket_id:int`, `quantity:int`. |
 
-- Agregar entradas adicionales a una orden con ítems ya `delivered` emite una nueva comanda que contiene **únicamente** las entradas `pending` nuevas.
-- Dos solicitudes concurrentes con la misma `idempotency_key` (conexiones independientes en PostgreSQL) crean **una sola** `KitchenTicket`.
-- Dos estaciones agregando entradas compatibles a la misma orden conservan ambas sin perder datos ni provocar HTTP 500.
-- Intentar editar producto o cantidad de una entrada `in_preparation` o `delivered` es rechazado en servidor.
-- Cambiar el precio de un `Product` en `menu` no altera el total de órdenes existentes.
+## 4. Pruebas de aceptación
 
-## 5. Adaptabilidad futura
-
-- Agregar rol `Cocinero` o pantalla KDS solo requiere sumar un estado `ready` y permisos, reutilizando `KitchenTicket` y `OrderItem`.
-- Cambiar a impresora térmica Ethernet (TCP 9100) solo agrega un adaptador en `printing.py` sin cambiar modelos ni vistas.
-- Restringir acceso por mesa/mesero se activa en un único helper de autorización usando `assigned_waiter`.
+- Dos aperturas simultáneas conservan una orden vigente. Una orden cerrada sin pago o con pago parcial conserva la mesa. Una orden histórica liquidada permite abrir otra.
+- Captura adicional crea nuevas entradas y no altera comandas previas. Probar modificación concurrente, cambio de precio o disponibilidad de catálogo durante captura y conservación de precios históricos.
+- Una intención de emisión repetida crea una sola comanda y evento. Reutilizar la clave con otra selección da conflicto. Entradas selladas se mantienen protegidas aunque falle la impresión.
+- Probar confirmación, fallo incierto, reintento y reimpresión. Confirmar la primera impresión una vez actualiza solo sus entradas y eventos. Entregar una entrada conserva el estado operativo; una solicitud repetida no duplica el efecto.
+- Verificar acceso a URLs directas y fragmentos, integridad entre orden/entrada/comanda, rollback de escritura y auditoría, y bloqueo de escrituras en Admin.

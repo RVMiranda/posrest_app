@@ -1,0 +1,271 @@
+from uuid import uuid4
+
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import ValidationError
+from django.http import Http404, HttpRequest, HttpResponse, HttpResponseBadRequest
+from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
+
+from apps.tables.models import Table
+
+from .forms import (
+    EmitTicketForm,
+    OrderItemEditForm,
+    OrderItemForm,
+    OrderItemVersionForm,
+    RecordPrintForm,
+)
+from .models import KitchenTicket, Order, OrderItem, OrderStatus, PrintStatus
+from .permissions import can_operate, require_order_permission
+from .selectors import board_rows
+from .services import (
+    add_order_item,
+    emit_kitchen_ticket,
+    mark_item_delivered,
+    open_order,
+    record_ticket_print,
+    remove_pending_item,
+    update_pending_item,
+)
+
+
+def _board_context(request):
+    require_order_permission(request.user, "view_order")
+    return {
+        "rows": list(board_rows(request.user)),
+        "can_open": can_operate(request.user, "create_order"),
+    }
+
+
+def _order_for_view(request, order_id, codename="view_order"):
+    require_order_permission(request.user, "view_order")
+    order = get_object_or_404(Order.objects.select_related("table"), pk=order_id)
+    require_order_permission(request.user, "view_order", order)
+    if codename != "view_order":
+        require_order_permission(request.user, codename, order)
+    return order
+
+
+def _order_context(request, order, form=None):
+    items = list(order.items.select_related("kitchen_ticket"))
+    open_for_capture = order.status == OrderStatus.OPEN and order.table.is_active
+    return {
+        "order": order,
+        "items": items,
+        "has_drafts": any(item.is_unissued for item in items),
+        "total": sum(item.subtotal for item in items),
+        "tickets": order.tickets.all(),
+        "add_form": form if form is not None else OrderItemForm(),
+        "can_capture": open_for_capture and can_operate(request.user, "manage_pending_items", order),
+        "can_emit": open_for_capture and can_operate(request.user, "emit_ticket", order),
+        "can_deliver": can_operate(request.user, "mark_delivered", order),
+        "emission_key": uuid4(),
+    }
+
+
+def _form_errors(form, exc):
+    if hasattr(exc, "error_dict"):
+        for field, errors in exc.error_dict.items():
+            form.add_error(field if field in form.fields else None, errors)
+    else:
+        form.add_error(None, exc)
+
+
+def _capture_fields(form):
+    return {
+        "product_id": form.cleaned_data["product"].pk,
+        "quantity": form.cleaned_data["quantity"],
+        "notes": form.cleaned_data["notes"],
+    }
+
+
+@never_cache
+@login_required
+@require_GET
+def board_view(request: HttpRequest) -> HttpResponse:
+    return render(request, "orders/board.html", _board_context(request))
+
+
+@never_cache
+@login_required
+@require_GET
+def board_rows_view(request: HttpRequest) -> HttpResponse:
+    return render(request, "orders/board_rows.html", _board_context(request))
+
+
+@never_cache
+@login_required
+@require_POST
+def open_view(request: HttpRequest, table_id: int) -> HttpResponse:
+    try:
+        order = open_order(actor=request.user, table_id=table_id)
+    except Table.DoesNotExist as exc:
+        raise Http404("No se encontró la mesa.") from exc
+    except ValidationError as exc:
+        messages.error(request, " ".join(exc.messages))
+        return redirect("orders:board")
+    return redirect("orders:detail", order_id=order.pk)
+
+
+@never_cache
+@login_required
+@require_GET
+def detail_view(request: HttpRequest, order_id: int) -> HttpResponse:
+    order = _order_for_view(request, order_id)
+    return render(request, "orders/detail.html", _order_context(request, order))
+
+
+@never_cache
+@login_required
+@require_POST
+def add_item_view(request: HttpRequest, order_id: int) -> HttpResponse:
+    order = _order_for_view(request, order_id, "manage_pending_items")
+    form = OrderItemForm(request.POST)
+    htmx = request.headers.get("HX-Request") == "true"
+    if form.is_valid():
+        try:
+            add_order_item(actor=request.user, order_id=order_id, **_capture_fields(form))
+        except Order.DoesNotExist as exc:
+            raise Http404("No se encontró la orden.") from exc
+        except ValidationError as exc:
+            _form_errors(form, exc)
+        else:
+            if not htmx:
+                return redirect("orders:detail", order_id=order_id)
+            form = OrderItemForm()
+
+    order.refresh_from_db()
+    template = "orders/order_panel.html" if htmx else "orders/detail.html"
+    return render(request, template, _order_context(request, order, form))
+
+
+@never_cache
+@login_required
+@require_http_methods(["GET", "POST"])
+def edit_item_view(request: HttpRequest, order_id: int, item_id: int) -> HttpResponse:
+    order = _order_for_view(request, order_id, "manage_pending_items")
+    item = get_object_or_404(OrderItem, order=order, pk=item_id)
+    if not item.is_unissued or order.status != OrderStatus.OPEN or not order.table.is_active:
+        return render(request, "orders/conflict.html", {"order": order, "error": "Esta entrada ya no admite edición."}, status=409)
+
+    form = OrderItemEditForm(request.POST if request.method == "POST" else None, item=item)
+    status = 200
+    if form.is_valid():
+        try:
+            update_pending_item(
+                actor=request.user, order_id=order_id, item_id=item_id,
+                expected_updated_at=form.cleaned_data["expected_updated_at"], **_capture_fields(form),
+            )
+        except (Order.DoesNotExist, OrderItem.DoesNotExist) as exc:
+            raise Http404("No se encontró la entrada.") from exc
+        except ValidationError as exc:
+            _form_errors(form, exc)
+            if getattr(exc, "code", None) == "conflict":
+                status = 409
+        else:
+            return redirect("orders:detail", order_id=order_id)
+    return render(request, "orders/edit_item.html", {"form": form, "order": order}, status=status)
+
+
+def _order_error(request, order, exc):
+    if getattr(exc, "code", None) == "conflict":
+        return render(request, "orders/conflict.html", {"order": order, "error": " ".join(exc.messages)}, status=409)
+    messages.error(request, " ".join(exc.messages))
+    return redirect("orders:detail", order_id=order.pk)
+
+
+@never_cache
+@login_required
+@require_POST
+def remove_item_view(request: HttpRequest, order_id: int, item_id: int) -> HttpResponse:
+    order = _order_for_view(request, order_id, "manage_pending_items")
+    form = OrderItemVersionForm(request.POST)
+    if not form.is_valid():
+        return HttpResponseBadRequest("La versión de la entrada no es válida.")
+    try:
+        remove_pending_item(actor=request.user, order_id=order_id, item_id=item_id, **form.cleaned_data)
+    except (Order.DoesNotExist, OrderItem.DoesNotExist) as exc:
+        raise Http404("No se encontró la entrada.") from exc
+    except ValidationError as exc:
+        return _order_error(request, order, exc)
+    return redirect("orders:detail", order_id=order_id)
+
+
+@never_cache
+@login_required
+@require_POST
+def emit_ticket_view(request: HttpRequest, order_id: int) -> HttpResponse:
+    order = _order_for_view(request, order_id, "emit_ticket")
+    form = EmitTicketForm(request.POST)
+    if not form.is_valid():
+        return _order_error(request, order, ValidationError("Selecciona entradas nuevas para emitir la comanda."))
+    try:
+        ticket = emit_kitchen_ticket(actor=request.user, order_id=order_id, **form.cleaned_data)
+    except Order.DoesNotExist as exc:
+        raise Http404("No se encontró la orden.") from exc
+    except ValidationError as exc:
+        return _order_error(request, order, exc)
+    return redirect("orders:ticket_print", ticket_id=ticket.pk)
+
+
+def _ticket_for_view(request, ticket_id):
+    require_order_permission(request.user, "view_order")
+    ticket = get_object_or_404(KitchenTicket.objects.select_related("order"), pk=ticket_id)
+    require_order_permission(request.user, "view_order", ticket.order)
+    return ticket
+
+
+@never_cache
+@login_required
+@require_GET
+def ticket_print_view(request: HttpRequest, ticket_id: int) -> HttpResponse:
+    ticket = _ticket_for_view(request, ticket_id)
+    printed = ticket.print_status == PrintStatus.PRINTED
+    reprint = printed and request.GET.get("reprint") == "1"
+    can_reprint = can_operate(request.user, "reprint_ticket", ticket.order)
+    if reprint:
+        require_order_permission(request.user, "reprint_ticket", ticket.order)
+    width = "58" if request.GET.get("width") == "58" else "80"
+    return render(request, "orders/ticket_print.html", {
+        "ticket": ticket,
+        "items": ticket.items.filter(order=ticket.order),
+        "width": width,
+        "is_reprint": reprint,
+        "can_reprint": can_reprint,
+        "can_print": reprint or (not printed and can_operate(request.user, "record_ticket_print", ticket.order)),
+        "attempt_key": uuid4(),
+    })
+
+
+@never_cache
+@login_required
+@require_POST
+def print_result_view(request: HttpRequest, ticket_id: int) -> HttpResponse:
+    ticket = _ticket_for_view(request, ticket_id)
+    form = RecordPrintForm(request.POST)
+    if not form.is_valid():
+        return HttpResponseBadRequest("El resultado de impresión no es válido.")
+    try:
+        record_ticket_print(actor=request.user, order_id=ticket.order_id, ticket_id=ticket_id, **form.cleaned_data)
+    except (Order.DoesNotExist, KitchenTicket.DoesNotExist) as exc:
+        raise Http404("No se encontró la comanda.") from exc
+    except ValidationError as exc:
+        return _order_error(request, ticket.order, exc)
+    messages.success(request, "Resultado de impresión registrado.")
+    return redirect("orders:ticket_print", ticket_id=ticket_id)
+
+
+@never_cache
+@login_required
+@require_POST
+def deliver_item_view(request: HttpRequest, order_id: int, item_id: int) -> HttpResponse:
+    order = _order_for_view(request, order_id, "mark_delivered")
+    try:
+        mark_item_delivered(actor=request.user, order_id=order_id, item_id=item_id)
+    except (Order.DoesNotExist, OrderItem.DoesNotExist) as exc:
+        raise Http404("No se encontró la entrada.") from exc
+    except ValidationError as exc:
+        return _order_error(request, order, exc)
+    return redirect("orders:detail", order_id=order_id)

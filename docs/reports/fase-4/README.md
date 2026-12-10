@@ -1,3 +1,5 @@
 # Reportes — Fase 4 (Órdenes, comandas y cobros `apps/orders`)
 
-Aquí se registrarán los reportes de verificación, concurrencia e idempotencia de los PRs de Fase 4.
+- [Verificación de captura, comandas y entregas](verificacion-captura-y-comandas.md) · Primer PR, verificado localmente.
+- Excepciones y auditoría · Segundo PR, pendiente de integración de Captura.
+- Cierre y cobros · Tercer PR, pendiente.

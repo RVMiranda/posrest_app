@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Revisar orden — POSRest{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>Revisar orden</h1>
+  <p role="alert">{{ error }}</p>
+  <a class="btn btn-primary" href="{% url 'orders:detail' order.pk %}">Volver a la orden</a>
+</section>
+{% endblock %}

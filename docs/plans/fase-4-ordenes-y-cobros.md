@@ -1,30 +1,37 @@
-# Plan Fase 4 — Operación esencial: órdenes, comandas, excepciones y cobros (`apps/orders`)
+# Plan Fase 4 — Órdenes, comandas, excepciones y cobros
 
-- **Fecha:** 3 de diciembre de 2026
-- **Estado:** Propuesto para revisión
-- **Depende de:** [Fase 1](fase-1-fundamentos.md), [Fase 2 — Auditoría](fase-2-auditoria.md) y [Fase 3 — Catálogos](fase-3-catalogos.md)
-- **Requisitos funcionales:** [Órdenes, comandas y cobro](../requirements/ordenes-y-comandas.md) · [Roles e integridad](../requirements/roles-e-integridad.md)
-- **Reportes de la fase:** [docs/reports/fase-4/](../reports/fase-4/README.md)
+- **Fecha:** 10 de diciembre de 2026
+- **Estado:** Captura, comandas y entregas implementadas en `feat/orders-capture-tickets` desde `develop` (`132bee5`), pendientes de CI e integración. Las decisiones pendientes condicionan la habilitación de las operaciones indicadas en cada entrega.
+- **Depende de:** [Fase 1](fase-1-fundamentos.md), [Fase 2 — Auditoría](fase-2-auditoria.md) y [Fase 3 — Catálogos](fase-3-catalogos.md).
+- **Requisitos:** [Órdenes, comandas y cobro](../requirements/ordenes-y-comandas.md) · [Roles e integridad](../requirements/roles-e-integridad.md).
+- **Reportes:** [Fase 4](../reports/fase-4/README.md).
 
 ## 1. Objetivo
 
-Conectar `accounts`, `audit`, `tables` y `menu` dentro de `apps/orders` para operar el flujo completo del restaurante (`mesa → orden → comanda impresa → entrega por entrada → excepciones auditadas → cierre y cobro parcial/total`), de forma secuencial y preparada para futuras adaptaciones (impresora térmica Ethernet, rol `Cocinero`/KDS, rol `Cajero`, caja en Fase 5 y PIN por acción).
+Conectar `accounts`, `audit`, `tables` y `menu` en `apps/orders` para capturar pedidos, imprimir comandas, registrar entregas y excepciones, y liquidar cuentas abiertas o cerradas con subpagos mixtos.
 
-## 2. Regla estricta de orden (grafo lineal de migraciones)
+## 2. Reglas transversales
 
-Las entregas de Fase 4 modifican `apps/orders` y **deben integrarse en `develop` de manera secuencial** (una rama/PR a la vez) para evitar divergencias en el grafo de migraciones y conflictos en `services.py`.
+1. **Una orden vigente por mesa.** Una orden `open` o `closed` cuyo cobro siga `unpaid` o `partial` ocupa la mesa. Aplicar unicidad parcial sobre `table` con ese predicado desde PR 1. `paid` exige `closed`; su transición atómica libera la mesa. Si posteriormente se aprueba cancelar una orden completa, se libera solo por una transición explícita y auditada.
+2. **Estado de cocina y estado financiero.** El cierre manual detiene nuevos pedidos y permite cobrar. La liquidación directa puede cerrar automáticamente. Reabrir requiere permiso, motivo y PIN propio, y nunca reabre una orden liquidada. El cierre programado por horario queda para una fase posterior.
+3. **Autorización por operación.** Comprobar sesión, usuario activo, rol, permiso granular y política de acceso a la orden en vistas y servicios. Centralizar el alcance por objeto y aplicarlo al tablero, detalle, impresión, fragmentos y mutaciones. Mantener `default_permissions = ()`, permisos expresos en `Order.Meta`, triples de `sync_roles` y Admin de solo lectura para Administrador. Verificar permisos en bases nuevas y existentes con `migrate` seguido de `sync_roles`.
+4. **Auditoría transaccional.** Registrar en `AUDIT_ACTIONS` las acciones según cada plan, con etiqueta en español, actor humano, `entity_id` de la entidad e `order_id` de su orden (también en eventos de la propia orden). Compartir transacción e instante con el cambio real. Usar listas cerradas de metadata, motivos codificados e importes como cadenas decimales. Excluir PIN, hash, notas libres y datos bancarios. `posrest.audit` emite éxito después del commit. Denegaciones operativas van al logger con campos mínimos y sin éxito persistente. Gerente y Administrador conservan el acceso previsto a la bitácora.
+5. **Bloqueos y consistencia.** Apertura bloquea `Table` y luego la orden vigente, si existe. Las mutaciones de orden bloquean `Order` y luego sus filas hijas por PK cuando corresponda. Captura bloquea después `Product → Category` para revalidar disponibilidad y congelar precio y nombre. Los flujos que empiezan por `Order` no adquieren después un bloqueo explícito sobre `Table`. Las consultas de saldos y asignaciones se hacen tras bloquear `Order`. Traducir únicamente colisiones esperadas por restricción y usar savepoint para recuperar la transacción.
+6. **Exactitud monetaria.** Usar `Decimal` o centavos enteros para reparto. Cada almacenaje monetario tiene su propia cota finita acorde con su precisión. La cota del precio unitario del catálogo no es la del total de una orden; definir y probar límites de cantidad, subtotal e importe contra la precisión de los campos.
+7. **Idempotencia.** Las solicitudes de emisión y de cobro se identifican por intención. Una repetición equivalente devuelve el resultado original sin duplicar efectos. Una clave reutilizada con datos distintos produce conflicto. El servidor verifica permisos también al servir un resultado anterior.
 
-## 3. Planes de funcionalidad de la fase
+## 3. Entregas secuenciales
 
-| Orden | Plan | Rama sugerida desde `develop` | Alcance |
+| Orden | Plan | Rama desde `develop` | Alcance |
 | --- | --- | --- | --- |
-| Referencia | [feature-orders-primer-flujo.md](fase-4/feature-orders-primer-flujo.md) | — | Visión funcional integral del primer flujo, criterios de impresión e integridad. |
-| 1 | [feature-orders-captura-y-comandas.md](fase-4/feature-orders-captura-y-comandas.md) | `feat/orders-capture-tickets` | `Order`, `OrderItem` (snapshot de nombre/precio), `KitchenTicket` idempotente, entrega por entrada, polling ligero de mesas y adaptador de impresión V1 (`@media print`). |
-| 2 | [feature-orders-excepciones-y-auditoria.md](fase-4/feature-orders-excepciones-y-auditoria.md) | `feat/orders-exceptions-audit` | Inmutabilidad de entradas enviadas/entregadas, retiro con motivo obligatorio (`CheckConstraint`), permiso `orders.cancel_sent_item` y auditoría silenciosa. |
-| 3 | [feature-orders-cierre-y-cobros.md](fase-4/feature-orders-cierre-y-cobros.md) | `feat/orders-close-payments` | Cierre de orden, `OrderPayment`, `sin_pago`/`pago_parcial`/`pagado`, idempotencia y prevención de sobrecobro concurrente (tras confirmar reglas finales con el cliente). |
+| Referencia | [Primer flujo](fase-4/feature-orders-primer-flujo.md) | — | Guía de lectura y validación horizontal. |
+| 1 | [Captura y comandas](fase-4/feature-orders-captura-y-comandas.md) | `feat/orders-capture-tickets` | Ocupación de mesa, captura con precio congelado, comanda idempotente, impresión y registro de entregas. |
+| 2 | [Excepciones y auditoría](fase-4/feature-orders-excepciones-y-auditoria.md) | `feat/orders-exceptions-audit` | Retiro autorizado de entradas enviadas, política de saldo y motivos auditados. |
+| 3 | [Cierre y cobros](fase-4/feature-orders-cierre-y-cobros.md) | `feat/orders-close-payments` | Cierre, reapertura con PIN, división mixta, reservas y liquidación con PIN. |
+
+Cada rama parte de `develop` después de integrar la entrega anterior. Así se conserva el grafo de migraciones y el trabajo en archivos compartidos de permisos y auditoría.
 
 ## 4. Criterios de cierre
 
-- Pruebas de concurrencia, idempotencia y rollback verificadas con conexiones independientes a PostgreSQL.
-- `ruff check .`, `manage.py check`, `manage.py check --deploy` y `makemigrations --check --dry-run` en verde.
-- Evidencia registrada por entrega en [docs/reports/fase-4/](../reports/fase-4/README.md).
+- Verificar en PostgreSQL 17 ocupación de mesa, bloqueos con conexiones independientes, colisiones e idempotencia, exactitud monetaria, permisos por objeto, PIN y rollback de operaciones y auditoría. Probar cambios de día operativo en `America/Mexico_City`.
+- Ejecutar `ruff check backend infra/postgres`, `manage.py check`, `manage.py check --deploy`, `makemigrations --check --dry-run` y CI. Registrar evidencia por entrega, con prueba del ticket y del flujo sin Internet en el entorno operativo.

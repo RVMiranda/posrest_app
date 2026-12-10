@@ -207,6 +207,12 @@ class AccountsAuthorizationAndAuditTests(TestCase):
             },
             "Mesero": {"view_table", "view_menu"},
         }
+        order_permissions = {
+            "view_order", "create_order", "manage_pending_items", "emit_ticket",
+            "record_ticket_print", "reprint_ticket", "mark_delivered",
+        }
+        for permissions in expected.values():
+            permissions.update(order_permissions)
         # An empty role catalog represents a fresh installation after migrations.
         separate_group = Group.objects.create(name="Personal")
         self.manager.groups.set([separate_group])
