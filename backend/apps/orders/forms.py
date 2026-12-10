@@ -1,6 +1,7 @@
 from django import forms
 from django.db.models import Q
 
+from apps.audit.contracts import ITEM_CANCELLATION_REASONS
 from apps.menu.selectors import available_products
 
 from .models import MAX_QUANTITY, PrintOutcome
@@ -44,6 +45,10 @@ class EmitTicketForm(forms.Form):
     def clean_item_ids(self):
         field = forms.IntegerField(min_value=1, max_value=(1 << 63) - 1)
         return [field.clean(pk) for pk in self.cleaned_data["item_ids"]]
+
+
+class CancelItemForm(forms.Form):
+    reason_code = forms.ChoiceField(label="Motivo", choices=[("", "Selecciona un motivo"), *ITEM_CANCELLATION_REASONS.items()])
 
 
 class RecordPrintForm(forms.Form):

@@ -213,6 +213,8 @@ class AccountsAuthorizationAndAuditTests(TestCase):
         }
         for permissions in expected.values():
             permissions.update(order_permissions)
+        expected["Administrador"].add("cancel_sent_item")
+        expected["Gerente"].add("cancel_sent_item")
         # An empty role catalog represents a fresh installation after migrations.
         separate_group = Group.objects.create(name="Personal")
         self.manager.groups.set([separate_group])

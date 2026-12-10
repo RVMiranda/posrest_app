@@ -11,17 +11,27 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from apps.tables.models import Table
 
 from .forms import (
+    CancelItemForm,
     EmitTicketForm,
     OrderItemEditForm,
     OrderItemForm,
     OrderItemVersionForm,
     RecordPrintForm,
 )
-from .models import KitchenTicket, Order, OrderItem, OrderStatus, PrintStatus
+from .models import (
+    ItemStatus,
+    KitchenTicket,
+    Order,
+    OrderItem,
+    OrderStatus,
+    PaymentStatus,
+    PrintStatus,
+)
 from .permissions import can_operate, require_order_permission
 from .selectors import board_rows
 from .services import (
     add_order_item,
+    cancel_sent_order_item,
     emit_kitchen_ticket,
     mark_item_delivered,
     open_order,
@@ -55,12 +65,16 @@ def _order_context(request, order, form=None):
         "order": order,
         "items": items,
         "has_drafts": any(item.is_unissued for item in items),
-        "total": sum(item.subtotal for item in items),
+        "total": sum(item.subtotal for item in items if item.status != ItemStatus.CANCELLED),
         "tickets": order.tickets.all(),
         "add_form": form if form is not None else OrderItemForm(),
         "can_capture": open_for_capture and can_operate(request.user, "manage_pending_items", order),
         "can_emit": open_for_capture and can_operate(request.user, "emit_ticket", order),
         "can_deliver": can_operate(request.user, "mark_delivered", order),
+        "can_cancel": (
+            order.payment_status == PaymentStatus.UNPAID
+            and can_operate(request.user, "cancel_sent_item", order)
+        ),
         "emission_key": uuid4(),
     }
 
@@ -223,14 +237,18 @@ def _ticket_for_view(request, ticket_id):
 def ticket_print_view(request: HttpRequest, ticket_id: int) -> HttpResponse:
     ticket = _ticket_for_view(request, ticket_id)
     printed = ticket.print_status == PrintStatus.PRINTED
-    reprint = printed and request.GET.get("reprint") == "1"
-    can_reprint = can_operate(request.user, "reprint_ticket", ticket.order)
-    if reprint:
+    items = list(ticket.items.filter(order=ticket.order))
+    contains_cancellation = any(item.status == ItemStatus.CANCELLED for item in items)
+    wants_reprint = printed and request.GET.get("reprint") == "1"
+    if wants_reprint:
         require_order_permission(request.user, "reprint_ticket", ticket.order)
+    reprint = wants_reprint and not contains_cancellation
+    can_reprint = not contains_cancellation and can_operate(request.user, "reprint_ticket", ticket.order)
     width = "58" if request.GET.get("width") == "58" else "80"
     return render(request, "orders/ticket_print.html", {
         "ticket": ticket,
-        "items": ticket.items.filter(order=ticket.order),
+        "items": items,
+        "contains_cancellation": contains_cancellation,
         "width": width,
         "is_reprint": reprint,
         "can_reprint": can_reprint,
@@ -255,6 +273,31 @@ def print_result_view(request: HttpRequest, ticket_id: int) -> HttpResponse:
         return _order_error(request, ticket.order, exc)
     messages.success(request, "Resultado de impresión registrado.")
     return redirect("orders:ticket_print", ticket_id=ticket_id)
+
+
+@never_cache
+@login_required
+@require_http_methods(["GET", "POST"])
+def cancel_item_view(request: HttpRequest, order_id: int, item_id: int) -> HttpResponse:
+    order = _order_for_view(request, order_id, "cancel_sent_item")
+    item = get_object_or_404(OrderItem, order=order, pk=item_id)
+    if request.method == "GET" and (not item.can_be_cancelled or order.payment_status != PaymentStatus.UNPAID):
+        return _order_error(request, order, ValidationError("Esta entrada no admite el retiro.", code="conflict"))
+
+    form = CancelItemForm(request.POST if request.method == "POST" else None)
+    if form.is_valid():
+        try:
+            cancel_sent_order_item(actor=request.user, order_id=order_id, item_id=item_id, **form.cleaned_data)
+        except (Order.DoesNotExist, OrderItem.DoesNotExist) as exc:
+            raise Http404("No se encontró la entrada.") from exc
+        except ValidationError as exc:
+            if getattr(exc, "code", None) == "conflict":
+                return _order_error(request, order, exc)
+            _form_errors(form, exc)
+        else:
+            messages.success(request, "La entrada está cancelada.")
+            return redirect("orders:detail", order_id=order_id)
+    return render(request, "orders/cancel_item.html", {"form": form, "order": order, "item": item})
 
 
 @never_cache

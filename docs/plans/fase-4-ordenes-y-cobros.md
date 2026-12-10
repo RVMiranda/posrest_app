@@ -1,7 +1,7 @@
 # Plan Fase 4 — Órdenes, comandas, excepciones y cobros
 
 - **Fecha:** 10 de diciembre de 2026
-- **Estado:** Captura, comandas y entregas implementadas en `feat/orders-capture-tickets` desde `develop` (`132bee5`), pendientes de CI e integración. Las decisiones pendientes condicionan la habilitación de las operaciones indicadas en cada entrega.
+- **Estado:** Captura integrada en `develop` (`4dd2b44`, PR #8). Excepciones implementadas en `feat/orders-exceptions-audit`, pendientes de CI e integración. La habilitación operativa espera las decisiones indicadas en cada entrega.
 - **Depende de:** [Fase 1](fase-1-fundamentos.md), [Fase 2 — Auditoría](fase-2-auditoria.md) y [Fase 3 — Catálogos](fase-3-catalogos.md).
 - **Requisitos:** [Órdenes, comandas y cobro](../requirements/ordenes-y-comandas.md) · [Roles e integridad](../requirements/roles-e-integridad.md).
 - **Reportes:** [Fase 4](../reports/fase-4/README.md).

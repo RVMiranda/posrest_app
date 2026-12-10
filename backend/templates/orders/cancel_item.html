@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Retirar entrada — POSRest{% endblock %}
+{% block content %}
+<section class="card card-narrow">
+  <h1>Retirar entrada</h1>
+  <p>{{ item.quantity }} × {{ item.product_name_snapshot }}</p>
+  <p>Se descontará {{ item.subtotal|floatformat:2 }} del total de la orden {{ order.pk }}. La comanda original se conserva.</p>
+  <form method="post">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <div class="actions">
+      <button class="btn btn-danger" type="submit">Confirmar retiro</button>
+      <a class="btn btn-secondary" href="{% url 'orders:detail' order.pk %}">Volver a la orden</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

@@ -8,6 +8,7 @@ from django.utils import timezone
 from psycopg.errors import UniqueViolation
 
 from apps.accounts.models import User
+from apps.audit.contracts import ITEM_CANCELLATION_REASONS
 from apps.audit.services import record_audit_event
 from apps.menu.models import Category, Product
 from apps.tables.models import Table
@@ -32,7 +33,7 @@ from .permissions import require_order_permission
 AUDIT_ENTITY_TYPES = {Order: "order", OrderItem: "order_item", KitchenTicket: "kitchen_ticket"}
 
 
-def _audit(actor, order, entity, action, instant, previous_state, new_state, metadata):
+def _audit(actor, order, entity, action, instant, previous_state, new_state, metadata, *, reason_code=None):
     record_audit_event(
         actor_id=actor.pk,
         order_id=order.pk,
@@ -42,6 +43,7 @@ def _audit(actor, order, entity, action, instant, previous_state, new_state, met
         occurred_at=instant,
         previous_state=previous_state,
         new_state=new_state,
+        reason_code=reason_code,
         metadata=metadata,
     )
 
@@ -97,7 +99,7 @@ def _validate_item_fields(quantity: int, notes: str) -> str:
 
 
 def _check_total(order: Order, new_subtotal, *, excluding_item_id=None) -> None:
-    items = order.items.all()
+    items = order.items.exclude(status=ItemStatus.CANCELLED)
     if excluding_item_id is not None:
         items = items.exclude(pk=excluding_item_id)
     total = items.aggregate(total=Sum(F("quantity") * F("unit_price_snapshot"), default=0))["total"]
@@ -249,6 +251,8 @@ def record_ticket_print(
         return attempt
 
     previous_state = ticket.print_status
+    if is_reprint and ticket.items.filter(status=ItemStatus.CANCELLED).exists():
+        raise ValidationError("La comanda tiene entradas canceladas. Solo está disponible para consulta.", code="conflict")
     if is_reprint != (previous_state == PrintStatus.PRINTED):
         raise ValidationError("Cambió el estado de impresión. Vuelve a abrir la comanda.", code="conflict")
     now = timezone.now()
@@ -282,11 +286,45 @@ def record_ticket_print(
 
 
 @transaction.atomic
+def cancel_sent_order_item(*, actor: User, order_id: int, item_id: int, reason_code: str) -> OrderItem:
+    order = _lock_order(actor, order_id, "cancel_sent_item")
+    item = OrderItem.objects.select_for_update().get(order=order, pk=item_id)
+    if not isinstance(reason_code, str) or reason_code not in ITEM_CANCELLATION_REASONS:
+        raise ValidationError({"reason_code": "Selecciona un motivo válido."})
+    if item.status == ItemStatus.CANCELLED:
+        if item.cancellation_reason_code != reason_code:
+            raise ValidationError("La entrada ya se canceló con otro motivo.", code="conflict")
+        return item
+    if order.payment_status != PaymentStatus.UNPAID:
+        raise ValidationError("Solo puedes retirar entradas de una orden sin pagos.", code="conflict")
+    # PR 3 must also check pending payment reservations while holding this Order lock.
+    if not item.can_be_cancelled:
+        raise ValidationError("Solo puedes retirar entradas en preparación o entregadas.", code="conflict")
+
+    previous_state = item.status
+    now = timezone.now()
+    item.status = ItemStatus.CANCELLED
+    item.cancelled_at = item.updated_at = now
+    item.cancelled_by = actor
+    item.cancellation_reason_code = reason_code
+    item.save(update_fields=["status", "cancelled_at", "cancelled_by", "cancellation_reason_code", "updated_at"])
+    _touch(order, now)
+    _audit(
+        actor, order, item, "item_cancelled", now, previous_state, ItemStatus.CANCELLED,
+        {"product_id": item.product_id, "quantity": item.quantity, "amount": f"{item.subtotal:.2f}"},
+        reason_code=reason_code,
+    )
+    return item
+
+
+@transaction.atomic
 def mark_item_delivered(*, actor: User, order_id: int, item_id: int) -> OrderItem:
     order = _lock_order(actor, order_id, "mark_delivered")
     item = OrderItem.objects.select_for_update().get(order=order, pk=item_id)
     if item.status == ItemStatus.DELIVERED:
         return item
+    if item.status == ItemStatus.CANCELLED:
+        raise ValidationError("No puedes entregar una entrada cancelada.", code="conflict")
     if item.status != ItemStatus.IN_PREPARATION:
         raise ValidationError("Confirma la impresión antes de registrar la entrega.")
     now = timezone.now()
