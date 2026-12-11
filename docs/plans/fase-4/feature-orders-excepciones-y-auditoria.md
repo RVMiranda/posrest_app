@@ -17,6 +17,12 @@
 - `item_cancelled`, entidad `order_item`, estados anteriores `in_preparation` y `delivered`, estado nuevo `cancelled`. Motivos candidatos: `wrong_preparation`, `wrong_order`, `customer_changed_mind` y `other`. Admitir solo los aprobados. Metadata: `product_id:int`, `quantity:int`, `amount:str`. Usar el importe congelado de las unidades retiradas. Vincular `order_id` y usar el instante de cancelación.
 - Si se aprueba la cancelación de orden vacía, declarar una acción `order_cancelled` y permiso dedicado, con los estados de origen autorizados, motivo y actor. El mesero no tiene acceso a los eventos de auditoría. Los operadores ven los resultados y errores que necesitan para trabajar.
 
+## Implementación provisional
+
+- La cancelación queda inactiva por defecto. Solo la configuración de desarrollo permite habilitarla explícitamente para revisar los permisos y motivos candidatos.
+- Una comanda con entradas canceladas se conserva para consulta histórica y se bloquea su reimpresión. La política de comunicación con cocina sigue pendiente.
+- PR 2 rechaza retiros con cobros parciales o totales. PR 3 añadirá la comprobación de reservas pendientes bajo el bloqueo de la orden.
+
 ## 3. Pruebas de aceptación
 
 - Rechazo de la edición y el borrado de entradas selladas, tanto por API HTTP como por servicio.

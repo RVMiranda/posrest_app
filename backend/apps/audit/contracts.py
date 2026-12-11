@@ -12,6 +12,14 @@ class AuditAction:
     allows_system_actor: bool = False
 
 
+ITEM_CANCELLATION_REASONS = {
+    "wrong_preparation": "Mala preparación",
+    "wrong_order": "Orden incorrecta",
+    "customer_changed_mind": "Cambio solicitado por cliente",
+    "other": "Otro motivo",
+}
+
+
 AUDIT_ACTIONS = {
     "table_created": AuditAction(
         label="Alta de mesa",
@@ -153,6 +161,14 @@ AUDIT_ACTIONS = {
         previous_states=frozenset({"pending"}),
         new_states=frozenset({"in_preparation"}),
         metadata_types={"ticket_id": int, "quantity": int},
+    ),
+    "item_cancelled": AuditAction(
+        label="Retiro de entrada enviada",
+        entity_type="order_item",
+        previous_states=frozenset({"in_preparation", "delivered"}),
+        new_states=frozenset({"cancelled"}),
+        reasons=ITEM_CANCELLATION_REASONS,
+        metadata_types={"product_id": int, "quantity": int, "amount": str},
     ),
     "item_delivered": AuditAction(
         label="Entrega de entrada",

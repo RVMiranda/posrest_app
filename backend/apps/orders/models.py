@@ -4,6 +4,7 @@ from django.conf import settings
 from django.core.validators import MinValueValidator
 from django.db import models
 
+from apps.audit.contracts import ITEM_CANCELLATION_REASONS
 from apps.menu.models import MAX_PRICE
 
 CURRENT_ORDER_CONSTRAINT = "orders_order_one_current_per_table"
@@ -54,6 +55,7 @@ class Order(models.Model):
             ("record_ticket_print", "Puede registrar impresiones"),
             ("reprint_ticket", "Puede reimprimir comandas"),
             ("mark_delivered", "Puede registrar entregas"),
+            ("cancel_sent_item", "Puede retirar entradas enviadas"),
         ]
         constraints = [
             models.UniqueConstraint(fields=["table"], condition=CURRENT_ORDER, name=CURRENT_ORDER_CONSTRAINT),
@@ -120,6 +122,7 @@ class ItemStatus(models.TextChoices):
     PENDING = "pending", "Pendiente"
     IN_PREPARATION = "in_preparation", "En preparación"
     DELIVERED = "delivered", "Entregada"
+    CANCELLED = "cancelled", "Cancelada"
 
 
 class OrderItem(models.Model):
@@ -139,6 +142,14 @@ class OrderItem(models.Model):
     delivered_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, models.PROTECT, null=True, blank=True, verbose_name="entregada por",
     )
+    cancelled_at = models.DateTimeField("fecha de cancelación", null=True, blank=True)
+    cancelled_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, models.PROTECT, null=True, blank=True,
+        related_name="cancelled_order_items", verbose_name="cancelada por",
+    )
+    cancellation_reason_code = models.CharField(
+        "motivo de cancelación", max_length=32, blank=True, default="", choices=tuple(ITEM_CANCELLATION_REASONS.items()),
+    )
 
     class Meta:
         verbose_name = "entrada de orden"
@@ -156,14 +167,40 @@ class OrderItem(models.Model):
                     models.Q(status=ItemStatus.DELIVERED, delivered_at__isnull=False, delivered_by__isnull=False, kitchen_ticket__isnull=False)
                     | models.Q(status=ItemStatus.PENDING, delivered_at__isnull=True, delivered_by__isnull=True)
                     | models.Q(status=ItemStatus.IN_PREPARATION, delivered_at__isnull=True, delivered_by__isnull=True, kitchen_ticket__isnull=False)
+                    | (
+                        models.Q(status=ItemStatus.CANCELLED, kitchen_ticket__isnull=False)
+                        & (
+                            models.Q(delivered_at__isnull=True, delivered_by__isnull=True)
+                            | models.Q(delivered_at__isnull=False, delivered_by__isnull=False)
+                        )
+                    )
                 ),
                 name="orders_item_delivery_fields",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(
+                        status=ItemStatus.CANCELLED,
+                        cancelled_at__isnull=False,
+                        cancelled_by__isnull=False,
+                        cancellation_reason_code__in=tuple(ITEM_CANCELLATION_REASONS),
+                    )
+                    | (
+                        ~models.Q(status=ItemStatus.CANCELLED)
+                        & models.Q(cancelled_at__isnull=True, cancelled_by__isnull=True, cancellation_reason_code="")
+                    )
+                ),
+                name="orders_item_cancellation_fields",
             ),
         ]
 
     @property
     def is_unissued(self):
         return self.status == ItemStatus.PENDING and self.kitchen_ticket_id is None
+
+    @property
+    def can_be_cancelled(self):
+        return self.status in {ItemStatus.IN_PREPARATION, ItemStatus.DELIVERED}
 
     @property
     def subtotal(self):

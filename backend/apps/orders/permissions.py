@@ -1,5 +1,6 @@
 import logging
 
+from django.conf import settings
 from django.core.exceptions import PermissionDenied
 
 from apps.accounts.models import User
@@ -15,6 +16,13 @@ def can_operate(actor: User, codename: str, order: Order | None = None) -> bool:
         and actor.is_active
         and actor.role in User.Role.values
         and actor.has_perm(f"orders.{codename}")
+        and (
+            codename != "cancel_sent_item"
+            or (
+                settings.ORDER_SENT_ITEM_CANCELLATION_ENABLED
+                and actor.role in {User.Role.ADMIN, User.Role.MANAGER}
+            )
+        )
         and (order is None or actor.role != User.Role.WAITER or order.opened_by_id == actor.pk)
     )
 
