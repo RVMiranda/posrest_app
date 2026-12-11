@@ -9,13 +9,20 @@
 - Una orden admite varios subpagos, cada uno pendiente o liquidado. Se pueden combinar subpagos por importe, incluidas partes iguales, con subpagos por unidades de productos. Deben distinguirse el importe ya cobrado, lo reservado y lo que queda por repartir. Un pago por importe cubre saldo general y conserva sin atribución las unidades que el comensal no seleccionó.
 - La orden se liquida cuando los subpagos liquidados cubren el total vigente y no quedan pendientes. Un subpago pendiente reserva parte del saldo y, si corresponde, unidades. Aún no representa dinero recibido.
 - Una entrada enviada queda protegida contra modificaciones directas. Retirarla exige una excepción autorizada con motivo. El historial de operaciones queda disponible para los roles autorizados en la bitácora.
+- **Cancelaciones de órdenes y pagos confirmadas (11 de diciembre de 2026):** el cliente confirmó que se manejarán cancelaciones tanto de órdenes como de pagos, seleccionando un motivo del catálogo (sin campo de texto libre por ahora). Motivos confirmados que complementan el catálogo: **Comida fuera de tiempo** (`late_food`), **Alimento en mal estado** (`spoiled_food`) y **Otro** (`other`), junto con los existentes (`wrong_preparation`, `wrong_order`, `customer_changed_mind`).
 
 | Elemento | Estados operativos | Regla |
 | --- | --- | --- |
-| Orden | Abierta, cerrada | Abierta admite pedidos dentro de las reglas de captura. Cerrada conserva los cobros habilitados. Una orden liquidada queda cerrada y es histórica. |
+| Orden | Abierta, cerrada, cancelada | Abierta admite pedidos dentro de las reglas de captura. Cerrada conserva los cobros habilitados. Cancelada libera la mesa mediante transición explícita con motivo auditado. Una orden liquidada queda cerrada y es histórica. |
 | Entrada | Pendiente, en preparación, entregada, cancelada | Una entrada incluida en una comanda se sella. El detalle técnico distingue emisión digital y confirmación de impresión. Las entregas se registran por entrada y conservan el estado operativo de la orden. |
-| Subpago | Pendiente, liquidado | Se liquida con PIN. La gestión de un pendiente sin cobro se decidirá con el PM. |
+| Subpago | Pendiente, liquidado, cancelado | Se liquida con PIN. La cancelación/anulación exige motivo de catálogo auditado y conserva el registro original sin borrado físico. |
 | Pago de la orden | Sin pago, pago parcial, liquidada | Se deriva de los importes liquidados frente al total vigente y de las reservas pendientes. |
+
+## Área de trabajo del mesero
+
+El PM aprobó como base de diseño (Flujo A: se implementa tras cerrar `feat/orders-close-payments`) las **pestañas superiores** **Mesas**, **Productos** y **Comandas** en una misma pantalla, con filtros por zona/estado en Mesas y por categoría + búsqueda local en Productos, y el detalle contextual en un **panel lateral derecho** persistente cuando el ancho lo permita. Las tarjetas de productos llevan nombre y precio, sin fotos, con objetivo de 5 tarjetas por fila a 1280 px y 6 a 1440 px. Tocar la tarjeta de un producto suma `+1` a su borrador `Por enviar` sin nota; al agregar una nota de cocina (ej. `"sin cebolla"`), se separa como una entrada individual. Las entradas nuevas quedan seleccionadas para la comanda tras su alta confirmada y el mesero puede desmarcarlas antes de emitir.
+
+La densidad, el orden de acciones y la interacción en la estación real quedan por validar con los meseros. Ver [plan del área de trabajo](../plans/fase-4/feature-orders-workspace.md).
 
 ## Decisiones pendientes por entrega
 

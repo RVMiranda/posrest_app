@@ -14,7 +14,7 @@
 ## 2. Contrato con auditoría y permisos
 
 - Declarar `("orders", "order", "cancel_sent_item")` y asignarlo en `sync_roles` conforme a la decisión. Las verificaciones de alcance se reutilizan del PR 1.
-- `item_cancelled`, entidad `order_item`, estados anteriores `in_preparation` y `delivered`, estado nuevo `cancelled`. Motivos candidatos: `wrong_preparation`, `wrong_order`, `customer_changed_mind` y `other`. Admitir solo los aprobados. Metadata: `product_id:int`, `quantity:int`, `amount:str`. Usar el importe congelado de las unidades retiradas. Vincular `order_id` y usar el instante de cancelación.
+- `item_cancelled`, entidad `order_item`, estados anteriores `in_preparation` y `delivered`, estado nuevo `cancelled`. Catálogo de motivos (sin campo de texto libre por confirmación del cliente del 11 de diciembre de 2026): `wrong_preparation` ("Mala preparación"), `wrong_order` ("Orden incorrecta"), `late_food` ("Comida fuera de tiempo"), `spoiled_food` ("Alimento en mal estado"), `customer_changed_mind` ("Cambio solicitado por cliente") y `other` ("Otro"). Los dos códigos nuevos (`late_food`, `spoiled_food`) se añaden al contrato y migración en PR 3. Metadata: `product_id:int`, `quantity:int`, `amount:str`. Usar el importe congelado de las unidades retiradas. Vincular `order_id` y usar el instante de cancelación.
 - Si se aprueba la cancelación de orden vacía, declarar una acción `order_cancelled` y permiso dedicado, con los estados de origen autorizados, motivo y actor. El mesero no tiene acceso a los eventos de auditoría. Los operadores ven los resultados y errores que necesitan para trabajar.
 
 ## Implementación provisional

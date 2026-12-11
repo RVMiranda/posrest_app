@@ -1,7 +1,7 @@
 # Plan Fase 4 — Órdenes, comandas, excepciones y cobros
 
-- **Fecha:** 10 de diciembre de 2026
-- **Estado:** Captura integrada en `develop` (`4dd2b44`, PR #8). Excepciones implementadas en `feat/orders-exceptions-audit`, pendientes de CI e integración. La habilitación operativa espera las decisiones indicadas en cada entrega.
+- **Fecha:** 11 de diciembre de 2026
+- **Estado:** Captura (PR #8) y Excepciones (PR #9/#10) integradas en `develop` (`7c4c1ed`). Siguiente paso acordado (Flujo A): **PR 3 (`feat/orders-close-payments`)** y posteriormente **PR 4 (`feat/orders-workspace`)**.
 - **Depende de:** [Fase 1](fase-1-fundamentos.md), [Fase 2 — Auditoría](fase-2-auditoria.md) y [Fase 3 — Catálogos](fase-3-catalogos.md).
 - **Requisitos:** [Órdenes, comandas y cobro](../requirements/ordenes-y-comandas.md) · [Roles e integridad](../requirements/roles-e-integridad.md).
 - **Reportes:** [Fase 4](../reports/fase-4/README.md).
@@ -27,9 +27,14 @@ Conectar `accounts`, `audit`, `tables` y `menu` en `apps/orders` para capturar p
 | Referencia | [Primer flujo](fase-4/feature-orders-primer-flujo.md) | — | Guía de lectura y validación horizontal. |
 | 1 | [Captura y comandas](fase-4/feature-orders-captura-y-comandas.md) | `feat/orders-capture-tickets` | Ocupación de mesa, captura con precio congelado, comanda idempotente, impresión y registro de entregas. |
 | 2 | [Excepciones y auditoría](fase-4/feature-orders-excepciones-y-auditoria.md) | `feat/orders-exceptions-audit` | Retiro autorizado de entradas enviadas, política de saldo y motivos auditados. |
-| 3 | [Cierre y cobros](fase-4/feature-orders-cierre-y-cobros.md) | `feat/orders-close-payments` | Cierre, reapertura con PIN, división mixta, reservas y liquidación con PIN. |
+| 3 | [Cierre y cobros](fase-4/feature-orders-cierre-y-cobros.md) | `feat/orders-close-payments` | Cierre, reapertura con PIN, división mixta, reservas, liquidación con PIN y cancelaciones auditadas de órdenes y pagos con motivos confirmados. |
+| 4 | [Área de trabajo del mesero](fase-4/feature-orders-workspace.md) | `feat/orders-workspace` | Pestañas superiores (`Mesas`, `Productos`, `Comandas`), filtros locales, panel lateral persistente con flujo completo incluyendo cobro. |
 
-Cada rama parte de `develop` después de integrar la entrega anterior. Así se conserva el grafo de migraciones y el trabajo en archivos compartidos de permisos y auditoría.
+Cada rama parte de `develop` después de integrar la entrega anterior (**Flujo A** aprobado por el PM: primero lógica de cobros en PR 3, después interfaz unificada en PR 4). Así se conserva el grafo de migraciones y se evita editar vistas y plantillas dos veces.
+
+## Mejora de interfaz del mesero
+
+El [área de trabajo del mesero](fase-4/feature-orders-workspace.md) tiene su propio plan y [matriz de pruebas](fase-4/test-orders-workspace.md). Se ejecuta como **PR 4** tras integrar `feat/orders-close-payments` en `develop`.
 
 ## 4. Criterios de cierre
 
