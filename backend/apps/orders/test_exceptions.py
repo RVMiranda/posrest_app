@@ -31,6 +31,8 @@ from .services import (
 )
 from .tests import make_catalog, make_operator
 
+TEST_PIN = "734901"
+
 
 def prepare_item(actor, order, product, *, quantity=2, confirm=True):
     item = add_order_item(actor=actor, order_id=order.pk, product_id=product.pk, quantity=quantity)
@@ -49,13 +51,15 @@ class CancellationIntegrityTests(TransactionTestCase):
     def setUp(self):
         sync_role_groups_and_permissions()
         self.manager = make_operator("gerente_retiros", User.Role.MANAGER)
+        self.manager.set_pin(TEST_PIN)
+        self.manager.save(update_fields=["pin_hash"])
         self.waiter = make_operator("mesero_retiros", User.Role.WAITER)
         self.table, self.category, self.product = make_catalog(self.manager)
         self.order = open_order(actor=self.waiter, table_id=self.table.pk)
 
     def cancel(self, item_id, *, reason_code="wrong_order"):
         return cancel_sent_order_item(
-            actor=self.manager, order_id=self.order.pk, item_id=item_id, reason_code=reason_code,
+            actor=self.manager, order_id=self.order.pk, item_id=item_id, reason_code=reason_code, raw_pin=TEST_PIN,
         )
 
     def test_delivery_history_and_ticket_are_preserved_with_exact_audit_amount(self):
@@ -148,7 +152,7 @@ class CancellationIntegrityTests(TransactionTestCase):
                 barrier.wait(timeout=5)
                 actor = User.objects.get(pk=self.manager.pk)
                 return cancel_sent_order_item(
-                    actor=actor, order_id=self.order.pk, item_id=item.pk, reason_code="wrong_order",
+                    actor=actor, order_id=self.order.pk, item_id=item.pk, reason_code="wrong_order", raw_pin=TEST_PIN,
                 ).cancelled_at
             finally:
                 connections.close_all()
@@ -200,6 +204,8 @@ class CancellationWebTests(TestCase):
     def setUpTestData(cls):
         sync_role_groups_and_permissions()
         cls.manager = make_operator("gerente_web_retiros", User.Role.MANAGER)
+        cls.manager.set_pin(TEST_PIN)
+        cls.manager.save(update_fields=["pin_hash"])
         cls.waiter = make_operator("mesero_web_retiros", User.Role.WAITER)
         table, _, cls.product = make_catalog(cls.manager)
         cls.order = open_order(actor=cls.waiter, table_id=table.pk)
@@ -217,7 +223,7 @@ class CancellationWebTests(TestCase):
         invalid = client.post(self.url, {"csrfmiddlewaretoken": cookie, "reason_code": "inventado"})
         self.assertEqual(invalid.status_code, 200)
         self.assertTrue(invalid.context["form"].errors)
-        result = client.post(self.url, {"csrfmiddlewaretoken": cookie, "reason_code": "wrong_order"}, follow=True)
+        result = client.post(self.url, {"csrfmiddlewaretoken": cookie, "reason_code": "wrong_order", "raw_pin": TEST_PIN}, follow=True)
         self.assertRedirects(result, self.detail)
         self.assertContains(result, "La entrada está cancelada.")
         self.assertContains(result, "excluido")
@@ -245,13 +251,14 @@ class CancellationWebTests(TestCase):
         self.assertEqual(self.client.post(self.url, {"reason_code": "wrong_order"}).status_code, 403)
         self.assertFalse(AuditEvent.objects.filter(action="item_cancelled").exists())
 
-    def test_waiter_with_residual_permission_cannot_cancel(self):
-        self.waiter.user_permissions.add(Permission.objects.get(
+    def test_waiter_cannot_cancel_another_waiters_entry(self):
+        another = make_operator("otro_mesero_retiros", User.Role.WAITER)
+        another.user_permissions.add(Permission.objects.get(
             content_type__app_label="orders", codename="cancel_sent_item",
         ))
-        self.client.force_login(self.waiter)
-        self.assertNotContains(self.client.get(self.detail), "Retirar entrada")
+        self.client.force_login(another)
+        self.assertEqual(self.client.get(self.detail).status_code, 403)
         with self.assertLogs("posrest.audit", level="WARNING") as log:
             self.assertEqual(self.client.post(self.url, {"reason_code": "wrong_order"}).status_code, 403)
-        self.assertIn("permission=cancel_sent_item", log.output[0])
+        self.assertIn("order_access_denied", log.output[0])
         self.assertFalse(AuditEvent.objects.filter(action="item_cancelled").exists())

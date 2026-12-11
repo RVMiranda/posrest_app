@@ -30,19 +30,21 @@ ORDER_PERMISSIONS = tuple(
     ("orders", "order", codename)
     for codename in (
         "view_order", "create_order", "manage_pending_items", "emit_ticket",
-        "record_ticket_print", "reprint_ticket", "mark_delivered",
+        "record_ticket_print", "reprint_ticket", "mark_delivered", "close_order",
+        "record_payment", "cancel_order", "cancel_pending_payment", "cancel_sent_item",
     )
 )
-CANCEL_SENT_ITEM = ("orders", "order", "cancel_sent_item")
+REOPEN_ORDER = ("orders", "order", "reopen_order")
+VOID_SETTLED_PAYMENT = ("orders", "order", "void_settled_payment")
 
 ROLE_PERMISSIONS = {
     User.Role.ADMIN: (
         MANAGE_STAFF_USERS, ASSIGN_ADMIN_ROLE, VIEW_AUDIT_LOG, VIEW_TABLE, MANAGE_TABLES,
-        VIEW_MENU, MANAGE_MENU, TOGGLE_AVAILABILITY, *ORDER_PERMISSIONS, CANCEL_SENT_ITEM,
+        VIEW_MENU, MANAGE_MENU, TOGGLE_AVAILABILITY, *ORDER_PERMISSIONS, REOPEN_ORDER,
     ),
     User.Role.MANAGER: (
         MANAGE_STAFF_USERS, VIEW_AUDIT_LOG, VIEW_TABLE, MANAGE_TABLES,
-        VIEW_MENU, MANAGE_MENU, TOGGLE_AVAILABILITY, *ORDER_PERMISSIONS, CANCEL_SENT_ITEM,
+        VIEW_MENU, MANAGE_MENU, TOGGLE_AVAILABILITY, *ORDER_PERMISSIONS, REOPEN_ORDER, VOID_SETTLED_PAYMENT,
     ),
     User.Role.WAITER: (VIEW_TABLE, VIEW_MENU, *ORDER_PERMISSIONS),
 }

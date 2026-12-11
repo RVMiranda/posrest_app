@@ -209,12 +209,13 @@ class AccountsAuthorizationAndAuditTests(TestCase):
         }
         order_permissions = {
             "view_order", "create_order", "manage_pending_items", "emit_ticket",
-            "record_ticket_print", "reprint_ticket", "mark_delivered",
+            "record_ticket_print", "reprint_ticket", "mark_delivered", "close_order",
+            "record_payment", "cancel_order", "cancel_pending_payment", "cancel_sent_item",
         }
         for permissions in expected.values():
             permissions.update(order_permissions)
-        expected["Administrador"].add("cancel_sent_item")
-        expected["Gerente"].add("cancel_sent_item")
+        expected["Administrador"].add("reopen_order")
+        expected["Gerente"].update({"reopen_order", "void_settled_payment"})
         # An empty role catalog represents a fresh installation after migrations.
         separate_group = Group.objects.create(name="Personal")
         self.manager.groups.set([separate_group])

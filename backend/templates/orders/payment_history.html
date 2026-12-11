@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Historial de cobros — POSRest{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>Historial de cobros</h1>
+  <p><a href="{% url 'orders:board' %}">Volver a mesas</a></p>
+  <div class="catalog-table">
+    <table aria-label="Órdenes con cobros históricos">
+      <thead><tr><th scope="col">Orden</th><th scope="col">Mesa</th><th scope="col">Liquidación original</th><th scope="col">Estado</th></tr></thead>
+      <tbody>
+      {% for order in page %}
+        <tr>
+          <th scope="row"><a href="{% url 'orders:detail' order.pk %}">Orden {{ order.pk }}</a></th>
+          <td>{{ order.table.code }}</td>
+          <td>{{ order.paid_at|date:"d/m/Y H:i" }}</td>
+          <td>{{ order.get_payment_status_display }}</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="4">Todavía no hay órdenes liquidadas.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if page.has_other_pages %}
+  <nav class="catalog-actions" aria-label="Páginas del historial">
+    {% if page.has_previous %}<a href="?page={{ page.previous_page_number }}">Anterior</a>{% endif %}
+    {% if page.has_next %}<a href="?page={{ page.next_page_number }}">Siguiente</a>{% endif %}
+  </nav>
+  {% endif %}
+</section>
+{% endblock %}

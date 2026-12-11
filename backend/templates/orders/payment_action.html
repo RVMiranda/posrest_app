@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} — POSRest{% endblock %}
+{% block content %}
+<section class="card card-narrow">
+  <h1>{{ title }}</h1>
+  <p>Orden {{ order.pk }} · Mesa {{ order.table.code }}</p>
+  {% if payment %}<p>Subpago {{ payment.pk }} · {{ payment.amount|floatformat:2 }}</p>{% endif %}
+  {% if explanation %}<p>{{ explanation }}</p>{% endif %}
+  <form method="post">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <div class="actions">
+      <button class="btn btn-primary" type="submit">Confirmar</button>
+      <a class="btn btn-secondary" href="{% url 'orders:detail' order.pk %}">Volver a la orden</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

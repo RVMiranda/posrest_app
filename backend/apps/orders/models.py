@@ -15,12 +15,14 @@ MAX_QUANTITY = 2_147_483_647
 class OrderStatus(models.TextChoices):
     OPEN = "open", "Abierta"
     CLOSED = "closed", "Cerrada"
+    CANCELLED = "cancelled", "Cancelada"
 
 
 class PaymentStatus(models.TextChoices):
     UNPAID = "unpaid", "Sin pago"
     PARTIAL = "partial", "Pago parcial"
     PAID = "paid", "Liquidada"
+    REVIEW = "review", "Anulación por conciliar"
 
 
 CURRENT_ORDER = models.Q(
@@ -42,6 +44,9 @@ class Order(models.Model):
     updated_at = models.DateTimeField("último cambio")
     closed_at = models.DateTimeField("fecha de cierre", null=True, blank=True)
     paid_at = models.DateTimeField("fecha de liquidación", null=True, blank=True)
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+    cancelled_by = models.ForeignKey(settings.AUTH_USER_MODEL, models.PROTECT, related_name="+", null=True, blank=True)
+    cancellation_reason_code = models.CharField(max_length=32, blank=True, default="")
 
     class Meta:
         verbose_name = "orden"
@@ -56,6 +61,12 @@ class Order(models.Model):
             ("reprint_ticket", "Puede reimprimir comandas"),
             ("mark_delivered", "Puede registrar entregas"),
             ("cancel_sent_item", "Puede retirar entradas enviadas"),
+            ("close_order", "Puede cerrar órdenes"),
+            ("reopen_order", "Puede reabrir órdenes"),
+            ("record_payment", "Puede registrar cobros"),
+            ("cancel_order", "Puede cancelar órdenes"),
+            ("cancel_pending_payment", "Puede cancelar reservas"),
+            ("void_settled_payment", "Puede anular pagos liquidados"),
         ]
         constraints = [
             models.UniqueConstraint(fields=["table"], condition=CURRENT_ORDER, name=CURRENT_ORDER_CONSTRAINT),
@@ -63,15 +74,23 @@ class Order(models.Model):
                 condition=(
                     models.Q(status=OrderStatus.OPEN, closed_at__isnull=True)
                     | models.Q(status=OrderStatus.CLOSED, closed_at__isnull=False)
+                    | models.Q(status=OrderStatus.CANCELLED, payment_status=PaymentStatus.UNPAID)
                 ),
                 name="orders_order_closed_timestamp",
             ),
             models.CheckConstraint(
                 condition=(
-                    models.Q(payment_status=PaymentStatus.PAID, status=OrderStatus.CLOSED, paid_at__isnull=False)
+                    models.Q(payment_status__in=[PaymentStatus.PAID, PaymentStatus.REVIEW], status=OrderStatus.CLOSED, paid_at__isnull=False)
                     | models.Q(payment_status__in=[PaymentStatus.UNPAID, PaymentStatus.PARTIAL], paid_at__isnull=True)
                 ),
                 name="orders_order_paid_timestamp",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(status=OrderStatus.CANCELLED, cancelled_at__isnull=False, cancelled_by__isnull=False, cancellation_reason_code__in=tuple(ITEM_CANCELLATION_REASONS))
+                    | (~models.Q(status=OrderStatus.CANCELLED) & models.Q(cancelled_at__isnull=True, cancelled_by__isnull=True, cancellation_reason_code=""))
+                ),
+                name="orders_order_cancellation_fields",
             ),
         ]
 
@@ -239,3 +258,89 @@ class KitchenPrintAttempt(models.Model):
 
     def __str__(self):
         return f"{self.ticket_id} · {self.number}"
+
+class PaymentRecordStatus(models.TextChoices):
+    PENDING = "pending", "Pendiente"
+    SETTLED = "settled", "Liquidado"
+    VOIDED = "voided", "Cancelado"
+
+
+class SplitMode(models.TextChoices):
+    AMOUNT = "amount", "Por importe"
+    ITEMS = "items", "Por productos"
+
+
+class PaymentMethod(models.TextChoices):
+    CASH = "cash", "Efectivo"
+    CARD = "card", "Tarjeta"
+    TRANSFER = "transfer", "Transferencia"
+
+
+class OrderPayment(models.Model):
+    order = models.ForeignKey(Order, models.PROTECT, related_name="payments")
+    amount = models.DecimalField("importe", max_digits=16, decimal_places=2)
+    split_mode = models.CharField("división", max_length=8, choices=SplitMode)
+    status = models.CharField("estado", max_length=8, choices=PaymentRecordStatus)
+    method = models.CharField("medio", max_length=10, choices=PaymentMethod, blank=True, default="")
+    idempotency_key = models.UUIDField()
+    part_number = models.PositiveIntegerField(default=1)
+    intent = models.JSONField()
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, models.PROTECT, related_name="+")
+    settled_by = models.ForeignKey(settings.AUTH_USER_MODEL, models.PROTECT, related_name="+", null=True, blank=True)
+    cancelled_by = models.ForeignKey(settings.AUTH_USER_MODEL, models.PROTECT, related_name="+", null=True, blank=True)
+    created_at = models.DateTimeField()
+    updated_at = models.DateTimeField()
+    settled_at = models.DateTimeField(null=True, blank=True)
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+    cancellation_reason_code = models.CharField(max_length=32, default="", blank=True)
+
+    class Meta:
+        default_permissions = ()
+        ordering = ("pk",)
+        constraints = [
+            models.UniqueConstraint(fields=["order", "idempotency_key", "part_number"], name="orders_payment_unique_intent_part"),
+            models.CheckConstraint(condition=models.Q(amount__gt=0, amount__lte=MAX_ORDER_TOTAL, part_number__gt=0), name="orders_payment_positive_finite"),
+            models.CheckConstraint(condition=models.Q(split_mode__in=SplitMode.values), name="orders_payment_split_mode"),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(status__in=[PaymentRecordStatus.PENDING, PaymentRecordStatus.VOIDED], settled_at__isnull=True, settled_by__isnull=True, method="")
+                    | models.Q(status__in=[PaymentRecordStatus.SETTLED, PaymentRecordStatus.VOIDED], settled_at__isnull=False, settled_by__isnull=False, method__in=PaymentMethod.values)
+                ),
+                name="orders_payment_settlement_fields",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(status=PaymentRecordStatus.VOIDED, cancelled_at__isnull=False, cancelled_by__isnull=False, cancellation_reason_code__in=tuple(ITEM_CANCELLATION_REASONS))
+                    | models.Q(status__in=[PaymentRecordStatus.PENDING, PaymentRecordStatus.SETTLED], cancelled_at__isnull=True, cancelled_by__isnull=True, cancellation_reason_code="")
+                ),
+                name="orders_payment_cancellation_fields",
+            ),
+        ]
+
+    @property
+    def awaiting_reconciliation(self):
+        return self.status == PaymentRecordStatus.VOIDED and self.settled_at is not None
+
+
+class OrderPaymentItem(models.Model):
+    payment = models.ForeignKey(OrderPayment, models.PROTECT, related_name="allocations")
+    order_item = models.ForeignKey(OrderItem, models.PROTECT, related_name="payment_allocations")
+    quantity = models.PositiveIntegerField()
+    unit_price_snapshot = models.DecimalField(max_digits=10, decimal_places=2)
+
+    class Meta:
+        default_permissions = ()
+        ordering = ("pk",)
+        constraints = [
+            models.UniqueConstraint(fields=["payment", "order_item"], name="orders_payment_unique_item"),
+            models.CheckConstraint(condition=models.Q(quantity__gt=0, unit_price_snapshot__gte=0, unit_price_snapshot__lte=MAX_PRICE), name="orders_allocation_valid_amount"),
+        ]
+
+
+class OperatorPinAttempt(models.Model):
+    actor = models.OneToOneField(settings.AUTH_USER_MODEL, models.CASCADE, primary_key=True)
+    failures = models.PositiveSmallIntegerField(default=0)
+    window_started_at = models.DateTimeField()
+
+    class Meta:
+        default_permissions = ()

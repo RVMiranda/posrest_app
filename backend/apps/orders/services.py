@@ -2,9 +2,10 @@ from datetime import datetime
 from uuid import UUID
 
 from django.core.exceptions import ValidationError
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, models, transaction
 from django.db.models import F, Max, Sum
 from django.utils import timezone
+from django.views.decorators.debug import sensitive_variables
 from psycopg.errors import UniqueViolation
 
 from apps.accounts.models import User
@@ -23,14 +24,17 @@ from .models import (
     KitchenTicket,
     Order,
     OrderItem,
+    OrderPayment,
     OrderStatus,
+    PaymentRecordStatus,
     PaymentStatus,
     PrintOutcome,
     PrintStatus,
 )
 from .permissions import require_order_permission
+from .security import verify_operator_pin
 
-AUDIT_ENTITY_TYPES = {Order: "order", OrderItem: "order_item", KitchenTicket: "kitchen_ticket"}
+AUDIT_ENTITY_TYPES = {Order: "order", OrderItem: "order_item", KitchenTicket: "kitchen_ticket", OrderPayment: "payment"}
 
 
 def _audit(actor, order, entity, action, instant, previous_state, new_state, metadata, *, reason_code=None):
@@ -67,8 +71,16 @@ def _lock_order(actor: User, order_id: int, codename: str) -> Order:
 def _require_capture_open(order: Order) -> None:
     if order.status != OrderStatus.OPEN or order.payment_status == PaymentStatus.PAID:
         raise ValidationError("La orden no admite cambios de captura.")
+    _require_uncommitted_balance(order)
     if not Table.objects.filter(pk=order.table_id, is_active=True).exists():
         raise ValidationError("Reactiva la mesa antes de continuar la captura.")
+
+
+def _require_uncommitted_balance(order: Order) -> None:
+    if order.payment_status != PaymentStatus.UNPAID or order.payments.filter(
+        models.Q(status=PaymentRecordStatus.PENDING) | models.Q(settled_at__isnull=False),
+    ).exists():
+        raise ValidationError("La orden tiene reservas o cobros y sus importes están protegidos.", code="conflict")
 
 
 def _lock_draft(order: Order, item_id: int, expected_updated_at: datetime) -> OrderItem:
@@ -250,6 +262,8 @@ def record_ticket_print(
             raise ValidationError("La clave del intento ya registra otro resultado.", code="conflict")
         return attempt
 
+    if order.status == OrderStatus.CANCELLED:
+        raise ValidationError("La orden está cancelada.", code="conflict")
     previous_state = ticket.print_status
     if is_reprint and ticket.items.filter(status=ItemStatus.CANCELLED).exists():
         raise ValidationError("La comanda tiene entradas canceladas. Solo está disponible para consulta.", code="conflict")
@@ -285,8 +299,15 @@ def record_ticket_print(
     return attempt
 
 
+@sensitive_variables()
+def cancel_sent_order_item(*, actor: User, order_id: int, item_id: int, reason_code: str, raw_pin: str) -> OrderItem:
+    require_order_permission(actor, "cancel_sent_item", Order.objects.get(pk=order_id))
+    verify_operator_pin(actor, raw_pin)
+    return _cancel_sent_order_item(actor=actor, order_id=order_id, item_id=item_id, reason_code=reason_code)
+
+
 @transaction.atomic
-def cancel_sent_order_item(*, actor: User, order_id: int, item_id: int, reason_code: str) -> OrderItem:
+def _cancel_sent_order_item(*, actor: User, order_id: int, item_id: int, reason_code: str) -> OrderItem:
     order = _lock_order(actor, order_id, "cancel_sent_item")
     item = OrderItem.objects.select_for_update().get(order=order, pk=item_id)
     if not isinstance(reason_code, str) or reason_code not in ITEM_CANCELLATION_REASONS:
@@ -295,9 +316,9 @@ def cancel_sent_order_item(*, actor: User, order_id: int, item_id: int, reason_c
         if item.cancellation_reason_code != reason_code:
             raise ValidationError("La entrada ya se canceló con otro motivo.", code="conflict")
         return item
-    if order.payment_status != PaymentStatus.UNPAID:
-        raise ValidationError("Solo puedes retirar entradas de una orden sin pagos.", code="conflict")
-    # PR 3 must also check pending payment reservations while holding this Order lock.
+    if order.status == OrderStatus.CANCELLED:
+        raise ValidationError("La orden está cancelada.", code="conflict")
+    _require_uncommitted_balance(order)
     if not item.can_be_cancelled:
         raise ValidationError("Solo puedes retirar entradas en preparación o entregadas.", code="conflict")
 
@@ -320,6 +341,8 @@ def cancel_sent_order_item(*, actor: User, order_id: int, item_id: int, reason_c
 @transaction.atomic
 def mark_item_delivered(*, actor: User, order_id: int, item_id: int) -> OrderItem:
     order = _lock_order(actor, order_id, "mark_delivered")
+    if order.status == OrderStatus.CANCELLED:
+        raise ValidationError("La orden está cancelada.", code="conflict")
     item = OrderItem.objects.select_for_update().get(order=order, pk=item_id)
     if item.status == ItemStatus.DELIVERED:
         return item

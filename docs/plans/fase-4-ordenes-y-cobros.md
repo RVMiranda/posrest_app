@@ -1,7 +1,7 @@
 # Plan Fase 4 — Órdenes, comandas, excepciones y cobros
 
 - **Fecha:** 11 de diciembre de 2026
-- **Estado:** Captura (PR #8) y Excepciones (PR #9/#10) integradas en `develop` (`7c4c1ed`). Siguiente paso acordado (Flujo A): **PR 3 (`feat/orders-close-payments`)** y posteriormente **PR 4 (`feat/orders-workspace`)**.
+- **Estado:** Captura y Excepciones integradas. Cierre y cobros implementados localmente en `feat/orders-close-payments` desde `develop` (`17990be`). La UI/UX sigue en el PR 4, después de integrar el PR 3.
 - **Depende de:** [Fase 1](fase-1-fundamentos.md), [Fase 2 — Auditoría](fase-2-auditoria.md) y [Fase 3 — Catálogos](fase-3-catalogos.md).
 - **Requisitos:** [Órdenes, comandas y cobro](../requirements/ordenes-y-comandas.md) · [Roles e integridad](../requirements/roles-e-integridad.md).
 - **Reportes:** [Fase 4](../reports/fase-4/README.md).
@@ -12,7 +12,7 @@ Conectar `accounts`, `audit`, `tables` y `menu` en `apps/orders` para capturar p
 
 ## 2. Reglas transversales
 
-1. **Una orden vigente por mesa.** Una orden `open` o `closed` cuyo cobro siga `unpaid` o `partial` ocupa la mesa. Aplicar unicidad parcial sobre `table` con ese predicado desde PR 1. `paid` exige `closed`; su transición atómica libera la mesa. Si posteriormente se aprueba cancelar una orden completa, se libera solo por una transición explícita y auditada.
+1. **Una orden vigente por mesa.** Una orden `open` o `closed` cuyo cobro siga `unpaid` o `partial` ocupa la mesa. Aplicar unicidad parcial sobre `table` con ese predicado desde PR 1. `paid` exige `closed`; su transición atómica libera la mesa. Cancelar una orden completa libera la mesa mediante una transición explícita y auditada. La anulación de un cobro histórico conserva el historial y deja el importe por conciliar.
 2. **Estado de cocina y estado financiero.** El cierre manual detiene nuevos pedidos y permite cobrar. La liquidación directa puede cerrar automáticamente. Reabrir requiere permiso, motivo y PIN propio, y nunca reabre una orden liquidada. El cierre programado por horario queda para una fase posterior.
 3. **Autorización por operación.** Comprobar sesión, usuario activo, rol, permiso granular y política de acceso a la orden en vistas y servicios. Centralizar el alcance por objeto y aplicarlo al tablero, detalle, impresión, fragmentos y mutaciones. Mantener `default_permissions = ()`, permisos expresos en `Order.Meta`, triples de `sync_roles` y Admin de solo lectura para Administrador. Verificar permisos en bases nuevas y existentes con `migrate` seguido de `sync_roles`.
 4. **Auditoría transaccional.** Registrar en `AUDIT_ACTIONS` las acciones según cada plan, con etiqueta en español, actor humano, `entity_id` de la entidad e `order_id` de su orden (también en eventos de la propia orden). Compartir transacción e instante con el cambio real. Usar listas cerradas de metadata, motivos codificados e importes como cadenas decimales. Excluir PIN, hash, notas libres y datos bancarios. `posrest.audit` emite éxito después del commit. Denegaciones operativas van al logger con campos mínimos y sin éxito persistente. Gerente y Administrador conservan el acceso previsto a la bitácora.

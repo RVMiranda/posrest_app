@@ -6,6 +6,7 @@ from django.core.exceptions import ValidationError
 from django.http import Http404, HttpRequest, HttpResponse, HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.cache import never_cache
+from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from apps.tables.models import Table
@@ -27,6 +28,7 @@ from .models import (
     PaymentStatus,
     PrintStatus,
 )
+from .payments import payment_balance
 from .permissions import can_operate, require_order_permission
 from .selectors import board_rows
 from .services import (
@@ -46,6 +48,7 @@ def _board_context(request):
     return {
         "rows": list(board_rows(request.user)),
         "can_open": can_operate(request.user, "create_order"),
+        "can_review_payments": can_operate(request.user, "void_settled_payment"),
     }
 
 
@@ -60,20 +63,36 @@ def _order_for_view(request, order_id, codename="view_order"):
 
 def _order_context(request, order, form=None):
     items = list(order.items.select_related("kitchen_ticket"))
-    open_for_capture = order.status == OrderStatus.OPEN and order.table.is_active
+    balance = payment_balance(order)
+    can_transition = (
+        order.status in {OrderStatus.OPEN, OrderStatus.CLOSED}
+        and order.payment_status in {PaymentStatus.UNPAID, PaymentStatus.PARTIAL}
+        and not balance["reconciliation"]
+    )
+    amounts_editable = can_transition and not balance["reserved"] and not balance["paid"]
+    open_for_capture = amounts_editable and order.status == OrderStatus.OPEN and order.table.is_active
+    ready_for_payment = not any(item.status == ItemStatus.PENDING for item in items)
+    can_pay = can_transition and ready_for_payment and can_operate(request.user, "record_payment", order)
     return {
         "order": order,
         "items": items,
         "has_drafts": any(item.is_unissued for item in items),
-        "total": sum(item.subtotal for item in items if item.status != ItemStatus.CANCELLED),
+        "total": balance["total"],
+        "balance": balance,
+        "payments": order.payments.prefetch_related("allocations__order_item"),
+        "can_pay": can_pay,
+        "can_close": can_transition and ready_for_payment and order.status == OrderStatus.OPEN and can_operate(request.user, "close_order", order),
+        "can_reopen": can_transition and order.status == OrderStatus.CLOSED and can_operate(request.user, "reopen_order", order),
+        "can_cancel_order": can_transition and order.payment_status == PaymentStatus.UNPAID and can_operate(request.user, "cancel_order", order),
+        "can_cancel_pending": can_operate(request.user, "cancel_pending_payment", order),
+        "can_void_settled": can_operate(request.user, "void_settled_payment", order),
         "tickets": order.tickets.all(),
         "add_form": form if form is not None else OrderItemForm(),
         "can_capture": open_for_capture and can_operate(request.user, "manage_pending_items", order),
         "can_emit": open_for_capture and can_operate(request.user, "emit_ticket", order),
-        "can_deliver": can_operate(request.user, "mark_delivered", order),
+        "can_deliver": order.status != OrderStatus.CANCELLED and can_operate(request.user, "mark_delivered", order),
         "can_cancel": (
-            order.payment_status == PaymentStatus.UNPAID
-            and can_operate(request.user, "cancel_sent_item", order)
+            amounts_editable and can_operate(request.user, "cancel_sent_item", order)
         ),
         "emission_key": uuid4(),
     }
@@ -238,7 +257,7 @@ def ticket_print_view(request: HttpRequest, ticket_id: int) -> HttpResponse:
     ticket = _ticket_for_view(request, ticket_id)
     printed = ticket.print_status == PrintStatus.PRINTED
     items = list(ticket.items.filter(order=ticket.order))
-    contains_cancellation = any(item.status == ItemStatus.CANCELLED for item in items)
+    contains_cancellation = ticket.order.status == OrderStatus.CANCELLED or any(item.status == ItemStatus.CANCELLED for item in items)
     wants_reprint = printed and request.GET.get("reprint") == "1"
     if wants_reprint:
         require_order_permission(request.user, "reprint_ticket", ticket.order)
@@ -252,7 +271,7 @@ def ticket_print_view(request: HttpRequest, ticket_id: int) -> HttpResponse:
         "width": width,
         "is_reprint": reprint,
         "can_reprint": can_reprint,
-        "can_print": reprint or (not printed and can_operate(request.user, "record_ticket_print", ticket.order)),
+        "can_print": not contains_cancellation and (reprint or (not printed and can_operate(request.user, "record_ticket_print", ticket.order))),
         "attempt_key": uuid4(),
     })
 
@@ -278,6 +297,8 @@ def print_result_view(request: HttpRequest, ticket_id: int) -> HttpResponse:
 @never_cache
 @login_required
 @require_http_methods(["GET", "POST"])
+@sensitive_post_parameters("raw_pin")
+@sensitive_variables()
 def cancel_item_view(request: HttpRequest, order_id: int, item_id: int) -> HttpResponse:
     order = _order_for_view(request, order_id, "cancel_sent_item")
     item = get_object_or_404(OrderItem, order=order, pk=item_id)

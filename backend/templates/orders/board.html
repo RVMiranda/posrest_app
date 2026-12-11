@@ -3,6 +3,7 @@
 {% block content %}
 <section class="card">
   <h1>Órdenes por mesa</h1>
+  {% if can_review_payments %}<p><a href="{% url 'orders:payment_history' %}">Historial de cobros</a></p>{% endif %}
   {% include "orders/board_rows.html" %}
 </section>
 {% endblock %}
