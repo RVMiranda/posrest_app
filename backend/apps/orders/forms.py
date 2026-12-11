@@ -1,10 +1,10 @@
 from django import forms
 from django.db.models import Q
 
-from apps.audit.contracts import ITEM_CANCELLATION_REASONS
 from apps.menu.selectors import available_products
 
 from .models import MAX_QUANTITY, PrintOutcome
+from .payment_forms import ReasonPinForm
 
 
 class OrderItemForm(forms.Form):
@@ -47,8 +47,8 @@ class EmitTicketForm(forms.Form):
         return [field.clean(pk) for pk in self.cleaned_data["item_ids"]]
 
 
-class CancelItemForm(forms.Form):
-    reason_code = forms.ChoiceField(label="Motivo", choices=[("", "Selecciona un motivo"), *ITEM_CANCELLATION_REASONS.items()])
+class CancelItemForm(ReasonPinForm):
+    pass
 
 
 class RecordPrintForm(forms.Form):

@@ -31,7 +31,7 @@
   </section>
   <section class="card ticket-controls">
     <p>{{ ticket.get_print_status_display }}</p>
-    {% if contains_cancellation %}<p>Comanda histórica. Contiene entradas canceladas.</p>{% endif %}
+    {% if contains_cancellation %}<p>Comanda histórica con cancelación registrada.</p>{% endif %}
     {% with attempt=ticket.print_attempts.last %}
       {% if attempt %}<p>Último intento: {{ attempt.get_outcome_display }}{% if attempt.is_reprint %} · Reimpresión{% endif %}</p>{% endif %}
     {% endwith %}

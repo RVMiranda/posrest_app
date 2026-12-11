@@ -16,13 +16,9 @@ def can_operate(actor: User, codename: str, order: Order | None = None) -> bool:
         and actor.is_active
         and actor.role in User.Role.values
         and actor.has_perm(f"orders.{codename}")
-        and (
-            codename != "cancel_sent_item"
-            or (
-                settings.ORDER_SENT_ITEM_CANCELLATION_ENABLED
-                and actor.role in {User.Role.ADMIN, User.Role.MANAGER}
-            )
-        )
+        and (codename != "cancel_sent_item" or settings.ORDER_SENT_ITEM_CANCELLATION_ENABLED)
+        and (codename != "void_settled_payment" or actor.role == User.Role.MANAGER)
+        and (codename != "reopen_order" or actor.role in {User.Role.ADMIN, User.Role.MANAGER})
         and (order is None or actor.role != User.Role.WAITER or order.opened_by_id == actor.pk)
     )
 

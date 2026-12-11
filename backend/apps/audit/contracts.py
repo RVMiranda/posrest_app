@@ -16,9 +16,17 @@ ITEM_CANCELLATION_REASONS = {
     "wrong_preparation": "Mala preparación",
     "wrong_order": "Orden incorrecta",
     "customer_changed_mind": "Cambio solicitado por cliente",
-    "other": "Otro motivo",
+    "late_food": "Comida fuera de tiempo",
+    "spoiled_food": "Alimento en mal estado",
+    "other": "Otro",
 }
 
+
+ORDER_REOPEN_REASONS = {
+    "additional_request": "Pedido adicional",
+    "correction": "Corrección operativa",
+    "other": "Otro",
+}
 
 AUDIT_ACTIONS = {
     "table_created": AuditAction(
@@ -176,6 +184,41 @@ AUDIT_ACTIONS = {
         previous_states=frozenset({"in_preparation"}),
         new_states=frozenset({"delivered"}),
         metadata_types={"ticket_id": int, "quantity": int},
+    ),
+    "order_closed": AuditAction(
+        label="Cierre de orden", entity_type="order", previous_states=frozenset({"open"}),
+        new_states=frozenset({"closed"}), metadata_types={"trigger": str},
+    ),
+    "order_reopened": AuditAction(
+        label="Reapertura de orden", entity_type="order", previous_states=frozenset({"closed"}),
+        new_states=frozenset({"open"}), reasons=ORDER_REOPEN_REASONS, metadata_types={"table_id": int},
+    ),
+    "order_cancelled": AuditAction(
+        label="Cancelación de orden", entity_type="order", previous_states=frozenset({"open", "closed"}),
+        new_states=frozenset({"cancelled"}), reasons=ITEM_CANCELLATION_REASONS,
+        metadata_types={"table_id": int, "amount": str},
+    ),
+    "payment_created": AuditAction(
+        label="Reserva de subpago", entity_type="payment", new_states=frozenset({"pending"}),
+        metadata_types={"amount": str, "split_mode": str},
+    ),
+    "payment_settled": AuditAction(
+        label="Liquidación de subpago", entity_type="payment", previous_states=frozenset({None, "pending"}),
+        new_states=frozenset({"settled"}), metadata_types={"amount": str, "method": str, "split_mode": str},
+    ),
+    "payment_cancelled": AuditAction(
+        label="Cancelación de subpago", entity_type="payment", previous_states=frozenset({"pending", "settled"}),
+        new_states=frozenset({"voided"}), reasons=ITEM_CANCELLATION_REASONS,
+        metadata_types={"amount": str, "requires_reconciliation": bool},
+    ),
+    "payment_status_changed": AuditAction(
+        label="Cambio de estado de cobro", entity_type="order",
+        previous_states=frozenset({"unpaid", "partial", "paid"}), new_states=frozenset({"unpaid", "partial", "review"}),
+        metadata_types={"total_paid": str},
+    ),
+    "order_settled": AuditAction(
+        label="Liquidación de orden", entity_type="order", previous_states=frozenset({"unpaid", "partial"}),
+        new_states=frozenset({"paid"}), metadata_types={"total_paid": str},
     ),
     "user_created": AuditAction(
         label="Alta de usuario",
