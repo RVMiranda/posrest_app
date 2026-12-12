@@ -1,8 +1,8 @@
 # Plan de pruebas — Área de trabajo del mesero
 
-- **Estado:** Criterios pendientes de ejecución sobre la implementación.
+- **Estado:** Verificación técnica local registrada. La validación presencial y con tecnología de asistencia está pendiente.
 - **Referencia:** [Plan del área de trabajo del mesero](feature-orders-workspace.md).
-- **Evidencia:** [Reportes de Fase 4](../../reports/fase-4/README.md).
+- **Evidencia:** [Verificación del área de trabajo](../../reports/fase-4/verificacion-area-trabajo-mesero.md).
 
 ## Preparación
 

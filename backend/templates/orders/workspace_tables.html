@@ -1,0 +1,13 @@
+<div class="workspace-grid" id="workspace-tables">
+  {% for table, visible_order, occupied in rows %}
+  <a id="workspace-table-{{ table.pk }}" class="workspace-tile" href="?tab=tables&amp;{% if visible_order %}order={{ visible_order.pk }}{% else %}table={{ table.pk }}{% endif %}&amp;panel=1{% if zone %}&amp;zone={{ zone|urlencode }}{% endif %}{% if occupancy %}&amp;state={{ occupancy|urlencode }}{% endif %}"
+     {% if table.pk == table_id %}aria-current="true"{% endif %}>
+    <strong>Mesa {{ table.code }}</strong>
+    {% with label="Mesa "|add:table.code %}
+    {% if table.name and table.name != table.code and table.name != label %}<span>{{ table.name }}</span>{% endif %}
+    {% endwith %}
+    <span class="workspace-badge" data-state="{% if occupied %}busy{% else %}available{% endif %}">{% if occupied %}Ocupada{% else %}Libre{% endif %}</span>
+    {% if visible_order %}<span class="workspace-tile-hint">Ver orden</span>{% endif %}
+  </a>
+  {% empty %}<p>No hay mesas para estos filtros.</p>{% endfor %}
+</div>

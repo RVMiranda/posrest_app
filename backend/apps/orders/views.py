@@ -5,6 +5,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.http import Http404, HttpRequest, HttpResponse, HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils.dateparse import parse_datetime
 from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
@@ -41,6 +42,7 @@ from .services import (
     remove_pending_item,
     update_pending_item,
 )
+from .workspace import render_workspace, return_to_order, workspace_tab, workspace_url
 
 
 def _board_context(request):
@@ -118,7 +120,7 @@ def _capture_fields(form):
 @login_required
 @require_GET
 def board_view(request: HttpRequest) -> HttpResponse:
-    return render(request, "orders/board.html", _board_context(request))
+    return render_workspace(request, refresh=request.GET.get("refresh") == "1")
 
 
 @never_cache
@@ -137,8 +139,12 @@ def open_view(request: HttpRequest, table_id: int) -> HttpResponse:
     except Table.DoesNotExist as exc:
         raise Http404("No se encontró la mesa.") from exc
     except ValidationError as exc:
+        if workspace_tab(request):
+            return render_workspace(request, error=" ".join(exc.messages), status=409)
         messages.error(request, " ".join(exc.messages))
         return redirect("orders:board")
+    if workspace_tab(request):
+        return redirect(workspace_url("products", order=order.pk))
     return redirect("orders:detail", order_id=order.pk)
 
 
@@ -203,6 +209,9 @@ def edit_item_view(request: HttpRequest, order_id: int, item_id: int) -> HttpRes
 
 
 def _order_error(request, order, exc):
+    if workspace_tab(request):
+        order.refresh_from_db()
+        return render_workspace(request, order=order, error=" ".join(exc.messages), status=409, show_panel=True)
     if getattr(exc, "code", None) == "conflict":
         return render(request, "orders/conflict.html", {"order": order, "error": " ".join(exc.messages)}, status=409)
     messages.error(request, " ".join(exc.messages))
@@ -234,13 +243,19 @@ def emit_ticket_view(request: HttpRequest, order_id: int) -> HttpResponse:
     form = EmitTicketForm(request.POST)
     if not form.is_valid():
         return _order_error(request, order, ValidationError("Selecciona entradas nuevas para emitir la comanda."))
+    versions = None
+    if workspace_tab(request):
+        try:
+            versions = {pk: parse_datetime(request.POST.get(f"version_{pk}", "")) for pk in form.cleaned_data["item_ids"]}
+        except ValueError:
+            return _order_error(request, order, ValidationError("La selección cambió. Revisa las entradas."))
     try:
-        ticket = emit_kitchen_ticket(actor=request.user, order_id=order_id, **form.cleaned_data)
+        ticket = emit_kitchen_ticket(actor=request.user, order_id=order_id, expected_versions=versions, **form.cleaned_data)
     except Order.DoesNotExist as exc:
         raise Http404("No se encontró la orden.") from exc
     except ValidationError as exc:
         return _order_error(request, order, exc)
-    return redirect("orders:ticket_print", ticket_id=ticket.pk)
+    return return_to_order(request, order, ticket=ticket.pk)
 
 
 def _ticket_for_view(request, ticket_id):
@@ -255,6 +270,10 @@ def _ticket_for_view(request, ticket_id):
 @require_GET
 def ticket_print_view(request: HttpRequest, ticket_id: int) -> HttpResponse:
     ticket = _ticket_for_view(request, ticket_id)
+    return render(request, "orders/ticket_print.html", _ticket_context(request, ticket))
+
+
+def _ticket_context(request, ticket):
     printed = ticket.print_status == PrintStatus.PRINTED
     items = list(ticket.items.filter(order=ticket.order))
     contains_cancellation = ticket.order.status == OrderStatus.CANCELLED or any(item.status == ItemStatus.CANCELLED for item in items)
@@ -264,7 +283,7 @@ def ticket_print_view(request: HttpRequest, ticket_id: int) -> HttpResponse:
     reprint = wants_reprint and not contains_cancellation
     can_reprint = not contains_cancellation and can_operate(request.user, "reprint_ticket", ticket.order)
     width = "58" if request.GET.get("width") == "58" else "80"
-    return render(request, "orders/ticket_print.html", {
+    return {
         "ticket": ticket,
         "items": items,
         "contains_cancellation": contains_cancellation,
@@ -273,7 +292,7 @@ def ticket_print_view(request: HttpRequest, ticket_id: int) -> HttpResponse:
         "can_reprint": can_reprint,
         "can_print": not contains_cancellation and (reprint or (not printed and can_operate(request.user, "record_ticket_print", ticket.order))),
         "attempt_key": uuid4(),
-    })
+    }
 
 
 @never_cache
@@ -291,7 +310,7 @@ def print_result_view(request: HttpRequest, ticket_id: int) -> HttpResponse:
     except ValidationError as exc:
         return _order_error(request, ticket.order, exc)
     messages.success(request, "Resultado de impresión registrado.")
-    return redirect("orders:ticket_print", ticket_id=ticket_id)
+    return return_to_order(request, ticket.order, ticket=ticket_id)
 
 
 @never_cache
@@ -317,7 +336,10 @@ def cancel_item_view(request: HttpRequest, order_id: int, item_id: int) -> HttpR
             _form_errors(form, exc)
         else:
             messages.success(request, "La entrada está cancelada.")
-            return redirect("orders:detail", order_id=order_id)
+            return return_to_order(request, order)
+    if workspace_tab(request):
+        action = {"title": "Retirar entrada", "form": form, "item": item}
+        return render_workspace(request, order=order, action=action)
     return render(request, "orders/cancel_item.html", {"form": form, "order": order, "item": item})
 
 
@@ -332,4 +354,5 @@ def deliver_item_view(request: HttpRequest, order_id: int, item_id: int) -> Http
         raise Http404("No se encontró la entrada.") from exc
     except ValidationError as exc:
         return _order_error(request, order, exc)
-    return redirect("orders:detail", order_id=order_id)
+    messages.success(request, "La entrada está entregada.")
+    return return_to_order(request, order)

@@ -1,7 +1,7 @@
 # Plan de módulo — Área de trabajo del mesero
 
 - **Fecha:** 11 de diciembre de 2026.
-- **Estado:** Plan complementado y aprobado por el PM (Flujo A: se implementa después de integrar `feat/orders-close-payments`). Validación con meseros pendiente.
+- **Estado:** Implementado localmente según el Flujo A. Pendientes revisión independiente y validación con meseros.
 - **Fase:** [Fase 4 — Órdenes y cobros](../fase-4-ordenes-y-cobros.md) (PR 4 de 4).
 - **Rama de implementación propuesta:** `feat/orders-workspace`, desde `develop` (tras integrar PR 3 `feat/orders-close-payments`).
 - **Referencias:** [Requisitos operativos](../../requirements/ordenes-y-comandas.md) · [ADR de interfaz](../../adr/0002-estrategia-ui-y-actualizaciones.md) · [Plan de pruebas](test-orders-workspace.md).

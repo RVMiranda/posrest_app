@@ -1,0 +1,151 @@
+<aside id="workspace-panel" class="workspace-panel" aria-labelledby="workspace-panel-title" tabindex="-1"
+       data-version="{{ order.updated_at|date:'c' }}|{{ can_capture|yesno:'1,0' }}|{{ selected_table.2|yesno:'1,0,' }}|{{ selected_ticket.ticket.updated_at|date:'c' }}">
+  {% if order or selected_table %}
+  <a id="workspace-panel-back" class="btn btn-secondary workspace-mobile" data-panel-toggle="close"
+     href="{{ workspace_panel_url }}#workspace-catalog">Volver al catálogo</a>
+  {% endif %}
+  {% if order %}
+  <header class="workspace-panel-heading">
+    <h2 id="workspace-panel-title">Mesa {{ order.table.code }}</h2>
+    <p>Orden {{ order.pk }}</p>
+    <div class="workspace-inline">
+      <span class="workspace-badge" data-state="{{ order.status }}">{{ order.get_status_display }}</span>
+      <span class="workspace-badge" data-state="{{ order.payment_status }}">{{ order.get_payment_status_display }}</span>
+    </div>
+  </header>
+  {% if not order.table.is_active %}<p>La mesa está inactiva. La captura se reanuda al reactivarla.</p>{% endif %}
+  {% if action %}
+    <section class="workspace-action" aria-labelledby="workspace-action-title">
+      <h3 id="workspace-action-title" tabindex="-1">{{ action.title }}</h3>
+      {% if action.payment %}<p>Subpago {{ action.payment.pk }} · {{ action.payment.amount|floatformat:2 }}</p>{% endif %}
+      {% if action.item %}
+      <p>{{ action.item.quantity }} × {{ action.item.product_name_snapshot }}. Se conserva la comanda original.</p>
+      {% endif %}
+      {% if action.explanation %}<p>{{ action.explanation }}</p>{% endif %}
+      <form method="post" action="{{ request.get_full_path }}">
+        {% csrf_token %}
+        {{ action.form.as_p }}
+        <div class="workspace-inline">
+          <button class="btn btn-primary" type="submit">Confirmar</button>
+          <a class="btn btn-secondary" href="{{ workspace_url }}&amp;panel=1">Volver a la orden</a>
+        </div>
+      </form>
+    </section>
+  {% elif selected_ticket %}
+    {% include "orders/workspace_ticket.html" with preview=selected_ticket %}
+  {% else %}
+    {% if can_emit and has_drafts %}
+    <form id="workspace-emit" method="post" action="{% url 'orders:ticket_emit' order.pk %}{{ workspace_suffix }}">
+      {% csrf_token %}
+      <input type="hidden" name="idempotency_key" value="{{ emission_key }}">
+    </form>
+    {% endif %}
+    <div class="workspace-order-scroll">
+    <div class="workspace-entries">
+      {% for heading, entries in item_sections %}
+      <section class="workspace-entry-group">
+        <h3>{{ heading }} <span>{{ entries|length }}</span></h3>
+        <ul>
+          {% for item in entries %}
+          <li id="workspace-entry-{{ item.pk }}" tabindex="-1">
+            <div class="workspace-entry-title">
+              {% if item.is_unissued and can_emit %}
+              <label class="workspace-pick">
+                <input id="pick-{{ item.pk }}" type="checkbox" form="workspace-emit" name="item_ids" value="{{ item.pk }}"
+                       aria-label="Incluir {{ item.product_name_snapshot }} en comanda" data-draft-version="{{ item.updated_at|date:'c' }}"
+                       {% if picked == item.pk %}checked{% endif %}>
+                <span><strong>{{ item.quantity }} × {{ item.product_name_snapshot }}</strong></span>
+              </label>
+              <input type="hidden" form="workspace-emit" name="version_{{ item.pk }}" value="{{ item.updated_at|date:'c' }}">
+              {% else %}<strong>{{ item.quantity }} × {{ item.product_name_snapshot }}</strong>{% endif %}
+              <span class="workspace-price">${{ item.subtotal|floatformat:2 }}</span>
+            </div>
+            {% if item.notes %}<p class="workspace-item-note">{{ item.notes }}</p>{% endif %}
+            {% if item.kitchen_ticket_id %}
+            <a class="workspace-ticket-link" href="{% url 'orders:board' %}?tab=tickets&amp;order={{ order.pk }}&amp;ticket={{ item.kitchen_ticket_id }}&amp;panel=1">Comanda {{ item.kitchen_ticket.number }}</a>
+            {% endif %}
+            {% if can_capture and item.is_unissued %}
+              {% url 'orders:workspace_item' order.pk item.pk 'increase' as increase_url %}
+              {% url 'orders:workspace_item' order.pk item.pk 'decrease' as decrease_url %}
+              {% url 'orders:workspace_item' order.pk item.pk 'note' as note_url %}
+              {% url 'orders:workspace_item' order.pk item.pk 'remove' as remove_url %}
+              <div class="workspace-inline workspace-edit-controls">
+              <form class="workspace-inline" method="post" action="{{ increase_url }}{{ workspace_suffix }}">
+                {% csrf_token %}
+                <input type="hidden" name="expected_updated_at" value="{{ item.updated_at|date:'c' }}">
+                <button id="decrease-{{ item.pk }}" class="btn btn-secondary workspace-step" type="submit" formaction="{{ decrease_url }}{{ workspace_suffix }}"
+                        aria-label="Reducir cantidad de {{ item.product_name_snapshot }}" {% if item.quantity == 1 %}disabled{% endif %}>−</button>
+                <button id="increase-{{ item.pk }}" class="btn btn-secondary workspace-step" type="submit"
+                        aria-label="Aumentar cantidad de {{ item.product_name_snapshot }}">+</button>
+              </form>
+                <details id="note-{{ item.pk }}">
+                  <summary class="btn btn-secondary" id="note-control-{{ item.pk }}" aria-label="Nota para {{ item.product_name_snapshot }}">Nota</summary>
+                  <form method="post" action="{{ note_url }}{{ workspace_suffix }}">
+                    {% csrf_token %}
+                    <input type="hidden" name="expected_updated_at" value="{{ item.updated_at|date:'c' }}">
+                    <label for="note-text-{{ item.pk }}">Nota para cocina{% if item.quantity > 1 and not item.notes %} (una unidad){% endif %}</label>
+                    <textarea id="note-text-{{ item.pk }}" name="notes" maxlength="255" rows="2">{{ item.notes }}</textarea>
+                    <button class="btn btn-secondary" type="submit">Guardar nota</button>
+                  </form>
+                </details>
+                <details id="remove-{{ item.pk }}">
+                  <summary class="btn btn-secondary" id="remove-control-{{ item.pk }}" aria-label="Quitar {{ item.product_name_snapshot }}">Quitar</summary>
+                  <form method="post" action="{{ remove_url }}{{ workspace_suffix }}">
+                    {% csrf_token %}
+                    <input type="hidden" name="expected_updated_at" value="{{ item.updated_at|date:'c' }}">
+                    <button class="btn btn-danger" type="submit">Confirmar retiro</button>
+                  </form>
+                </details>
+              </div>
+            {% endif %}
+            <div class="workspace-inline">
+              {% if can_deliver and item.status == "in_preparation" %}
+              <form method="post" action="{% url 'orders:item_deliver' order.pk item.pk %}{{ workspace_suffix }}">
+                {% csrf_token %}
+                <button id="deliver-{{ item.pk }}" class="btn btn-primary" type="submit" aria-label="Entregar {{ item.product_name_snapshot }}">Entregar</button>
+              </form>
+              {% endif %}
+              {% if can_cancel and item.can_be_cancelled %}
+              <a id="cancel-entry-{{ item.pk }}" class="btn btn-secondary" href="{% url 'orders:item_cancel' order.pk item.pk %}{{ workspace_suffix }}"
+                 aria-label="Retirar {{ item.product_name_snapshot }}">Retirar</a>
+              {% endif %}
+            </div>
+          </li>
+          {% endfor %}
+        </ul>
+      </section>
+      {% empty %}<p>La orden está vacía. Agrega productos para preparar una comanda.</p>{% endfor %}
+    </div>
+    <details id="workspace-payments"{% if not has_drafts %} open{% endif %}>
+      <summary class="workspace-payment-summary">Cuenta y cobros</summary>
+      {% include "orders/payment_panel.html" %}
+    </details>
+    </div>
+    <div class="workspace-order-footer">
+      <div class="workspace-total"><strong>{% if order.status == "cancelled" %}Total histórico{% else %}Total{% endif %}</strong><strong class="workspace-price">${{ total|floatformat:2 }}</strong></div>
+      {% if can_emit and has_drafts %}
+      <button id="workspace-emit-button" class="btn btn-primary workspace-main-action" form="workspace-emit" type="submit">
+        Emitir comanda<span data-emit-count></span>
+      </button>
+      {% endif %}
+    </div>
+  {% endif %}
+  {% elif selected_table %}
+  <h2 id="workspace-panel-title">Mesa {{ selected_table.0.code }}</h2>
+  {% if selected_table.2 %}
+  <span class="workspace-badge" data-state="busy">Ocupada</span>
+  <p>Esta orden está fuera de tu alcance.</p>
+  {% else %}
+  <span class="workspace-badge" data-state="available">Libre</span>
+  {% if can_open %}
+  <form method="post" action="{% url 'orders:open' selected_table.0.pk %}{{ workspace_suffix }}">
+    {% csrf_token %}
+    <button id="workspace-open" class="btn btn-primary workspace-main-action" type="submit">Abrir orden</button>
+  </form>
+  {% endif %}
+  {% endif %}
+  {% else %}
+  <h2 id="workspace-panel-title">Orden</h2>
+  <p>Selecciona una mesa para consultar o abrir su orden.</p>
+  {% endif %}
+</aside>

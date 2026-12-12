@@ -8,9 +8,11 @@
   <link rel="stylesheet" href="{% static 'css/app.css' %}">
   <meta name="htmx-config" content='{"selfRequestsOnly":true,"allowEval":false,"allowScriptTags":false}'>
   <script src="{% static 'vendor/htmx.min.js' %}" defer></script>
+  {% block extra_head %}{% endblock %}
   <script src="{% static 'vendor/alpine.min.js' %}" defer></script>
 </head>
-<body hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
+<body class="{% block body_class %}{% endblock %}" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
+  <a class="skip-link" href="#main-content">Ir al contenido</a>
   <header class="topbar">
     <div class="container topbar-inner">
       <a class="brand" href="{% url 'accounts:dashboard' %}">POSRest</a>
@@ -26,7 +28,8 @@
     </div>
   </header>
 
-  <main class="container">
+  <main id="main-content" class="container">
+    {% block notices %}
     {% if messages %}
     <ul class="messages">
       {% for message in messages %}
@@ -34,6 +37,7 @@
       {% endfor %}
     </ul>
     {% endif %}
+    {% endblock %}
 
     {% block content %}{% endblock %}
   </main>

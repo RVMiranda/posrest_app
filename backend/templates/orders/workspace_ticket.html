@@ -1,0 +1,45 @@
+<section>
+  <div class="workspace-print-paper ticket-width-{{ preview.width }}">
+    <h3>Comanda {{ order.pk }}-{{ preview.ticket.number }}</h3>
+    <p>Mesa {{ preview.ticket.table_code_snapshot }} · {{ preview.ticket.emitted_at|date:"d/m/Y H:i" }}</p>
+    {% if preview.is_reprint %}<p><strong>Reimpresión</strong></p>{% endif %}
+    <ul>
+      {% for item in preview.items %}
+      <li><strong>{{ item.quantity }} × {{ item.product_name_snapshot }}</strong>{% if item.notes %}<br>{{ item.notes|linebreaksbr }}{% endif %}</li>
+      {% endfor %}
+    </ul>
+  </div>
+  <div class="workspace-ticket-controls">
+    <p class="workspace-badge">{{ preview.ticket.get_print_status_display }}</p>
+    {% if preview.contains_cancellation %}<p>Comanda histórica con cancelación registrada.</p>{% endif %}
+    {% with attempt=preview.ticket.print_attempts.last %}
+      {% if attempt %}<p>Último intento: {{ attempt.get_outcome_display }}. {% if preview.can_print and not preview.is_reprint %}Revisa la impresora antes de volver a imprimir esta comanda.{% endif %}</p>{% endif %}
+    {% endwith %}
+    <div class="workspace-inline">
+      <a class="btn btn-secondary" href="{{ workspace_url }}&amp;panel=1">Ver entradas</a>
+      {% if preview.ticket.printed_at and preview.can_reprint and not preview.is_reprint %}
+      <a class="btn btn-secondary" href="?tab=tickets&amp;order={{ order.pk }}&amp;ticket={{ preview.ticket.pk }}&amp;panel=1&amp;reprint=1">Preparar reimpresión</a>
+      {% endif %}
+    </div>
+    {% if preview.can_print %}
+    <details id="workspace-print-width">
+      <summary class="btn btn-secondary">Papel · {{ preview.width }} mm</summary>
+      <div class="workspace-inline">
+        <a class="btn btn-secondary" href="?tab=tickets&amp;order={{ order.pk }}&amp;ticket={{ preview.ticket.pk }}&amp;panel=1&amp;width=58{% if preview.is_reprint %}&amp;reprint=1{% endif %}">58 mm</a>
+        <a class="btn btn-secondary" href="?tab=tickets&amp;order={{ order.pk }}&amp;ticket={{ preview.ticket.pk }}&amp;panel=1&amp;width=80{% if preview.is_reprint %}&amp;reprint=1{% endif %}">80 mm</a>
+      </div>
+    </details>
+    <button id="workspace-print" class="btn btn-secondary workspace-main-action" type="button" data-workspace-print hidden>Imprimir ticket</button>
+    <noscript><p>Usa la opción Imprimir del navegador.</p></noscript>
+    <p>Confirma el resultado después de revisar el ticket físico.</p>
+    <form class="workspace-inline" method="post" action="{% url 'orders:ticket_result' preview.ticket.pk %}{{ workspace_suffix }}&amp;ticket={{ preview.ticket.pk }}&amp;width={{ preview.width }}{% if preview.is_reprint %}&amp;reprint=1{% endif %}">
+      {% csrf_token %}
+      <input type="hidden" name="idempotency_key" value="{{ preview.attempt_key }}">
+      <input type="hidden" name="is_reprint" value="{% if preview.is_reprint %}1{% else %}0{% endif %}">
+      <button class="btn btn-primary" type="submit" name="outcome" value="printed">Confirmar que salió el ticket</button>
+      <button class="btn btn-secondary" type="submit" name="outcome" value="uncertain">Resultado incierto</button>
+      <button class="btn btn-secondary" type="submit" name="outcome" value="failed">Registrar fallo</button>
+    </form>
+    {% endif %}
+  </div>
+</section>
