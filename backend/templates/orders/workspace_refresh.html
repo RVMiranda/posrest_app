@@ -1,0 +1,4 @@
+<div id="workspace" data-order="{{ order.pk|default:'' }}">
+  {% if tab == "tables" %}{% include "orders/workspace_tables.html" %}{% endif %}
+  {% include "orders/workspace_panel.html" %}
+</div>

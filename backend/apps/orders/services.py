@@ -159,11 +159,20 @@ def open_order(*, actor: User, table_id: int) -> Order:
 
 
 @transaction.atomic
-def add_order_item(*, actor: User, order_id: int, product_id: int, quantity: int, notes: str = "") -> OrderItem:
+def add_order_item(
+    *, actor: User, order_id: int, product_id: int, quantity: int, notes: str = "", merge_draft: bool = False,
+) -> OrderItem:
     order = _lock_order(actor, order_id, "manage_pending_items")
     _require_capture_open(order)
     notes = _validate_item_fields(quantity, notes)
     product = _lock_available_product(product_id)
+    if merge_draft and not notes:
+        draft = order.items.filter(
+            product=product, notes="", status=ItemStatus.PENDING, kitchen_ticket__isnull=True,
+            unit_price_snapshot=product.price, product_name_snapshot=product.name,
+        ).first()
+        if draft is not None:
+            return _update_draft(order, actor, draft, draft.quantity + quantity, "")
     _check_total(order, product.price * quantity)
     now = timezone.now()
     item = OrderItem.objects.create(
@@ -178,7 +187,7 @@ def add_order_item(*, actor: User, order_id: int, product_id: int, quantity: int
 @transaction.atomic
 def update_pending_item(
     *, actor: User, order_id: int, item_id: int, expected_updated_at: datetime,
-    product_id: int, quantity: int, notes: str = "",
+    product_id: int, quantity: int, notes: str = "", split_note: bool = False,
 ) -> OrderItem:
     order = _lock_order(actor, order_id, "manage_pending_items")
     _require_capture_open(order)
@@ -186,11 +195,26 @@ def update_pending_item(
     notes = _validate_item_fields(quantity, notes)
     if (item.product_id, item.quantity, item.notes) == (product_id, quantity, notes):
         return item
+    if split_note and notes and not item.notes and item.quantity > 1 and product_id == item.product_id:
+        _update_draft(order, actor, item, item.quantity - 1, "")
+        now = timezone.now()
+        separate = OrderItem.objects.create(
+            order=order, product_id=item.product_id, product_name_snapshot=item.product_name_snapshot,
+            unit_price_snapshot=item.unit_price_snapshot, quantity=1, notes=notes, created_at=now, updated_at=now,
+        )
+        _touch(order, now)
+        _audit(actor, order, separate, "item_added", now, None, ItemStatus.PENDING, _item_metadata(separate))
+        return separate
     if item.product_id != product_id:
         product = _lock_available_product(product_id)
         item.product = product
         item.product_name_snapshot = product.name
         item.unit_price_snapshot = product.price
+    return _update_draft(order, actor, item, quantity, notes)
+
+
+def _update_draft(order, actor, item, quantity, notes):
+    _validate_item_fields(quantity, notes)
     _check_total(order, item.unit_price_snapshot * quantity, excluding_item_id=item.pk)
     now = timezone.now()
     item.quantity = quantity
@@ -214,7 +238,10 @@ def remove_pending_item(*, actor: User, order_id: int, item_id: int, expected_up
 
 
 @transaction.atomic
-def emit_kitchen_ticket(*, actor: User, order_id: int, item_ids: list[int], idempotency_key: UUID) -> KitchenTicket:
+def emit_kitchen_ticket(
+    *, actor: User, order_id: int, item_ids: list[int], idempotency_key: UUID,
+    expected_versions: dict[int, datetime] | None = None,
+) -> KitchenTicket:
     order = _lock_order(actor, order_id, "emit_ticket")
     if not item_ids or any(type(pk) is not int or pk < 1 for pk in item_ids) or len(set(item_ids)) != len(item_ids):
         raise ValidationError("Selecciona entradas nuevas válidas para la comanda.")
@@ -229,7 +256,9 @@ def emit_kitchen_ticket(*, actor: User, order_id: int, item_ids: list[int], idem
         pk__in=item_ids, order=order, status=ItemStatus.PENDING, kitchen_ticket__isnull=True,
     ).order_by("pk")
     items = list(drafts)
-    if len(items) != len(item_ids):
+    if len(items) != len(item_ids) or (
+        expected_versions is not None and any(expected_versions.get(item.pk) != item.updated_at for item in items)
+    ):
         raise ValidationError("La selección ya cambió. Recarga la orden y vuelve a elegir las entradas.", code="conflict")
 
     now = timezone.now()

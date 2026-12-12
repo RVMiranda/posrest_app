@@ -3,7 +3,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.http import Http404
-from django.shortcuts import get_object_or_404, redirect, render
+from django.shortcuts import get_object_or_404, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
@@ -30,6 +30,7 @@ from .payments import (
 )
 from .permissions import require_order_permission
 from .views import _form_errors, _order_error, _order_for_view
+from .workspace import render_workspace, return_to_order, workspace_tab
 
 ORDER_ACTIONS = {
     "reopen": ("Reabrir orden", "reopen_order", ReopenForm, reopen_order),
@@ -75,7 +76,7 @@ def close_order_view(request, order_id):
     except ValidationError as exc:
         return _order_error(request, order, exc)
     messages.success(request, "La orden está cerrada.")
-    return redirect("orders:detail", order_id=order_id)
+    return return_to_order(request, order)
 
 
 @never_cache
@@ -108,8 +109,11 @@ def payment_action_view(request, order_id, action, payment_id=None):
             status = 409 if getattr(exc, "code", None) == "conflict" else 200
         else:
             messages.success(request, "Operación registrada.")
-            return redirect("orders:detail", order_id=order_id)
-    return render(request, "orders/payment_action.html", {
+            return return_to_order(request, order)
+    context = {
         "order": order, "payment": payment, "form": form, "title": title,
         "explanation": EXPLANATIONS.get(action, ""),
-    }, status=status)
+    }
+    if workspace_tab(request):
+        return render_workspace(request, order=order, action=context, status=status)
+    return render(request, "orders/payment_action.html", context, status=status)

@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import payment_views, views
+from . import payment_views, views, workspace
 
 app_name = "orders"
 
@@ -11,6 +11,8 @@ urlpatterns = [
     path("tables/<int:table_id>/open/", views.open_view, name="open"),
     path("<int:order_id>/", views.detail_view, name="detail"),
     path("<int:order_id>/items/add/", views.add_item_view, name="item_add"),
+    path("<int:order_id>/workspace-items/<slug:operation>/", workspace.workspace_item_view, name="workspace_add"),
+    path("<int:order_id>/workspace-items/<int:item_id>/<slug:operation>/", workspace.workspace_item_view, name="workspace_item"),
     path("<int:order_id>/items/<int:item_id>/edit/", views.edit_item_view, name="item_edit"),
     path("<int:order_id>/items/<int:item_id>/remove/", views.remove_item_view, name="item_remove"),
     path("<int:order_id>/items/<int:item_id>/deliver/", views.deliver_item_view, name="item_deliver"),

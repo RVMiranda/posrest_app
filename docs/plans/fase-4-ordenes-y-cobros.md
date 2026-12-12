@@ -1,7 +1,7 @@
 # Plan Fase 4 — Órdenes, comandas, excepciones y cobros
 
 - **Fecha:** 11 de diciembre de 2026
-- **Estado:** Captura y Excepciones integradas. Cierre y cobros implementados localmente en `feat/orders-close-payments` desde `develop` (`17990be`). La UI/UX sigue en el PR 4, después de integrar el PR 3.
+- **Estado:** Captura, Excepciones y Cierre y cobros integrados hasta el PR #12 (`develop` en `f334fb9`). El área de trabajo del mesero está implementada en `feat/orders-workspace` y pendiente de revisión independiente.
 - **Depende de:** [Fase 1](fase-1-fundamentos.md), [Fase 2 — Auditoría](fase-2-auditoria.md) y [Fase 3 — Catálogos](fase-3-catalogos.md).
 - **Requisitos:** [Órdenes, comandas y cobro](../requirements/ordenes-y-comandas.md) · [Roles e integridad](../requirements/roles-e-integridad.md).
 - **Reportes:** [Fase 4](../reports/fase-4/README.md).
@@ -34,7 +34,7 @@ Cada rama parte de `develop` después de integrar la entrega anterior (**Flujo A
 
 ## Mejora de interfaz del mesero
 
-El [área de trabajo del mesero](fase-4/feature-orders-workspace.md) tiene su propio plan y [matriz de pruebas](fase-4/test-orders-workspace.md). Se ejecuta como **PR 4** tras integrar `feat/orders-close-payments` en `develop`.
+El [área de trabajo del mesero](fase-4/feature-orders-workspace.md) incorpora en el PR 4 las operaciones de las primeras tres entregas. Consultar la [matriz de pruebas](fase-4/test-orders-workspace.md) y su [reporte de verificación](../reports/fase-4/verificacion-area-trabajo-mesero.md).
 
 ## 4. Criterios de cierre
 

@@ -1,9 +1,109 @@
 {% extends "base.html" %}
-{% block title %}Órdenes — POSRest{% endblock %}
+{% load static %}
+{% block title %}Servicio · POSRest{% endblock %}
+{% block body_class %}workspace-page{% endblock %}
+{% block extra_head %}
+<script src="{% static 'orders/workspace.js' %}" defer></script>
+{% endblock %}
+{% block notices %}{% endblock %}
 {% block content %}
-<section class="card">
-  <h1>Órdenes por mesa</h1>
-  {% if can_review_payments %}<p><a href="{% url 'orders:payment_history' %}">Historial de cobros</a></p>{% endif %}
-  {% include "orders/board_rows.html" %}
-</section>
+<div id="workspace-announcements" class="workspace-sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+<div id="workspace" data-order="{{ order.pk|default:'' }}" data-picked="{{ picked|default:'' }}"
+     data-board="{% url 'orders:board' %}" data-operator="{{ request.user.pk }}"
+     data-changed="{{ changed|default:'' }}" data-table="{{ table_id|default:'' }}"
+     {% if action %}data-task{% endif %}{% if show_panel %} data-panel-open{% endif %}
+     hx-boost="true" hx-target="#workspace" hx-select="#workspace" hx-swap="outerHTML show:none" hx-history="false"
+     hx-request='{"timeout":12000}'>
+  <div class="workspace-header">
+    <h1>Servicio</h1>
+    {% if can_review_payments %}<a href="{% url 'orders:payment_history' %}" hx-boost="false">Historial de cobros</a>{% endif %}
+  </div>
+  <nav class="workspace-tabs" aria-label="Área de servicio">
+    {% for key, label, url in tabs %}
+    <a id="tab-{{ key }}" href="{{ url }}"{% if key == tab %} aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </nav>
+  <div id="workspace-status" class="workspace-status">
+    {% for message in messages %}<p>{{ message }}</p>{% endfor %}
+  </div>
+  {% if workspace_error %}<p id="workspace-error" role="alert" tabindex="-1">{{ workspace_error }}</p>{% endif %}
+  <div class="workspace-layout">
+    <section id="workspace-catalog" aria-labelledby="workspace-catalog-title">
+      {% if order or selected_table %}
+      <a id="workspace-show-panel" class="btn btn-secondary workspace-mobile" data-panel-toggle="open" href="{{ workspace_panel_url }}&amp;panel=1#workspace-panel">Ver orden{% if order %} · Mesa {{ order.table.code }}{% endif %}</a>
+      {% endif %}
+      {% if tab == "tables" %}
+      <h2 id="workspace-catalog-title">Mesas</h2>
+      <form class="workspace-filters" method="get" action="{% url 'orders:board' %}">
+        <input type="hidden" name="tab" value="tables">
+        {% if order %}<input type="hidden" name="order" value="{{ order.pk }}">{% elif table_id %}<input type="hidden" name="table" value="{{ table_id }}">{% endif %}
+        <label>Zona
+          <select name="zone"><option value="">Todas las zonas</option>{% for value in zones %}<option{% if zone == value %} selected{% endif %}>{{ value }}</option>{% endfor %}</select>
+        </label>
+        <label>Estado
+          <select name="state">
+            <option value="">Todas</option>
+            <option value="free"{% if occupancy == "free" %} selected{% endif %}>Libres</option>
+            <option value="occupied"{% if occupancy == "occupied" %} selected{% endif %}>Ocupadas</option>
+          </select>
+        </label>
+        <button class="btn btn-secondary" type="submit">Filtrar</button>
+      </form>
+      {% include "orders/workspace_tables.html" %}
+      {% elif tab == "products" %}
+      <h2 id="workspace-catalog-title">Productos</h2>
+      {% if not can_capture %}<p>{% if order %}Esta orden no admite nuevos productos.{% else %}Selecciona una mesa y abre su orden para agregar productos.{% endif %}</p>{% endif %}
+      <div x-data="workspaceCatalog" data-category="{{ category_id|default:'' }}" data-query="{{ query }}">
+        <form class="workspace-filters" method="get" action="{% url 'orders:board' %}" hx-boost="false" @submit.prevent="filter">
+          <input type="hidden" name="tab" value="products">
+          {% if order %}<input type="hidden" name="order" value="{{ order.pk }}">{% elif table_id %}<input type="hidden" name="table" value="{{ table_id }}">{% endif %}
+          <label>Buscar producto
+            <input id="workspace-search" name="q" type="search" value="{{ query }}" maxlength="120" autocomplete="off" @input="search($event)">
+          </label>
+          <button class="btn btn-secondary" type="submit" name="category" value="{{ category_id|default:'' }}">Buscar</button>
+          <div class="workspace-categories" aria-label="Categorías">
+            <button id="category-all" class="btn btn-secondary" name="category" value="" aria-pressed="{% if category_id %}false{% else %}true{% endif %}" :aria-pressed="category === ''" @click.prevent="choose($event)">Todas</button>
+            {% for category in categories %}
+            <button id="category-{{ category.pk }}" class="btn btn-secondary" name="category" value="{{ category.pk }}" aria-pressed="{% if category_id == category.pk %}true{% else %}false{% endif %}" :aria-pressed="category === $el.value" @click.prevent="choose($event)">{{ category.name }}</button>
+            {% endfor %}
+          </div>
+        </form>
+        <div class="workspace-grid workspace-product-grid">
+          {% for product, matches in products %}
+          <div class="workspace-product" data-product-name="{{ product.name }}" data-product-category="{{ product.category_id }}"
+               {% if not matches %}hidden{% endif %} :hidden="!matches($el)">
+            {% if can_capture %}
+            <form method="post" action="{% url 'orders:workspace_add' order.pk 'add' %}{{ workspace_suffix }}">
+              {% csrf_token %}
+              <input type="hidden" name="product" value="{{ product.pk }}">
+              <button id="product-{{ product.pk }}" type="submit" class="workspace-tile" aria-label="Agregar {{ product.name }} por {{ product.price|floatformat:2 }} pesos">
+                <strong>{{ product.name }}</strong><span class="workspace-price">${{ product.price|floatformat:2 }}</span>
+              </button>
+            </form>
+            {% else %}
+            <div class="workspace-tile"><strong>{{ product.name }}</strong><span class="workspace-price">${{ product.price|floatformat:2 }}</span></div>
+            {% endif %}
+          </div>
+          {% endfor %}
+        </div>
+        <p role="status" data-empty-catalog {% if has_matches %}hidden{% endif %}>No hay productos para esta búsqueda.</p>
+      </div>
+      {% else %}
+      <h2 id="workspace-catalog-title">Comandas{% if order %} de la mesa {{ order.table.code }}{% endif %}</h2>
+      {% if order %}
+      <div class="workspace-grid">
+        {% for ticket in tickets %}
+        <a id="workspace-ticket-{{ ticket.pk }}" class="workspace-tile" href="?tab=tickets&amp;order={{ order.pk }}&amp;ticket={{ ticket.pk }}&amp;panel=1"
+          {% if selected_ticket.ticket.pk == ticket.pk %}aria-current="true"{% endif %}>
+          <strong>Comanda {{ order.pk }}-{{ ticket.number }}</strong>
+          <span class="workspace-badge">{{ ticket.get_print_status_display }}</span>
+        </a>
+        {% empty %}<p>Esta orden aún no tiene comandas.</p>{% endfor %}
+      </div>
+      {% else %}<p>Selecciona una orden desde Mesas para consultar sus comandas.</p>{% endif %}
+      {% endif %}
+    </section>
+    {% include "orders/workspace_panel.html" %}
+  </div>
+</div>
 {% endblock %}

@@ -2,7 +2,7 @@
 
 - **Fecha:** 11 de diciembre de 2026.
 - **Rama:** `feat/orders-close-payments` desde `develop` (`17990be`).
-- **Estado:** PR 3 implementado y verificado localmente. Pendientes revisión, CI e integración.
+- **Estado:** PR 3 integrado en `develop` mediante el PR #12 (`f334fb9`).
 
 ## Resultado
 
