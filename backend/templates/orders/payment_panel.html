@@ -1,5 +1,8 @@
 <section class="card{% if workspace_suffix %} workspace-payment-card{% endif %}">
   <h2>Cobros</h2>
+  {% if can_print_account and not workspace_suffix %}
+  <a class="btn btn-primary" href="{% url 'orders:account_receipt' order.pk %}">Imprimir ticket de cuenta</a>
+  {% endif %}
   {% if order.status != "cancelled" %}
   <dl>
     <dt>Total vigente</dt><dd>{{ balance.total|floatformat:2 }}</dd>
@@ -50,8 +53,12 @@
         {% if payment.status == "pending" %}
           {% if can_pay %}<a class="btn btn-primary" href="{% url 'orders:subpayment_action' order.pk payment.pk 'settle' %}{{ workspace_suffix }}">Liquidar</a>{% endif %}
           {% if can_cancel_pending %}<a class="btn btn-secondary" href="{% url 'orders:subpayment_action' order.pk payment.pk 'cancel-pending' %}{{ workspace_suffix }}">Cancelar reserva</a>{% endif %}
-        {% elif payment.status == "settled" and can_void_settled %}
-          <a class="btn btn-danger" href="{% url 'orders:subpayment_action' order.pk payment.pk 'void' %}{{ workspace_suffix }}">Anular pago</a>
+        {% elif payment.status == "settled" %}
+          {% if payment.amount < balance.total %}
+          <a class="btn btn-secondary" href="{% url 'orders:payment_receipt' order.pk payment.pk %}{{ workspace_suffix }}"
+             hx-boost="false" aria-label="Imprimir comprobante del subpago {{ payment.pk }}">Imprimir comprobante</a>
+          {% endif %}
+          {% if can_void_settled %}<a class="btn btn-danger" href="{% url 'orders:subpayment_action' order.pk payment.pk 'void' %}{{ workspace_suffix }}">Anular pago</a>{% endif %}
         {% endif %}
         </td>
       </tr>

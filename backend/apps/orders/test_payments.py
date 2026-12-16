@@ -36,7 +36,13 @@ from .payments import (
     settle_payment,
 )
 from .security import PIN_ATTEMPT_LIMIT, PIN_WINDOW
-from .services import add_order_item, cancel_sent_order_item, mark_item_delivered, open_order
+from .services import (
+    add_order_item,
+    cancel_sent_order_item,
+    emit_kitchen_ticket,
+    mark_item_delivered,
+    open_order,
+)
 from .test_exceptions import prepare_item
 from .tests import make_catalog, make_operator
 
@@ -312,6 +318,79 @@ class PaymentWebTests(TestCase):
         table, _, product = make_catalog(cls.manager)
         cls.order = open_order(actor=cls.waiter, table_id=table.pk)
         cls.item, _ = prepare_item(cls.waiter, cls.order, product)
+
+    def test_prints_mixed_receipts_only_for_valid_payments_in_the_order(self):
+        self.client.force_login(self.waiter)
+        account = reverse("orders:account_receipt", args=[self.order.pk])
+        pending = prepare_payment(
+            actor=self.waiter, order_id=self.order.pk, idempotency_key=uuid4(), amount=Decimal("25.10"),
+        )[0]
+        pending_url = reverse("orders:payment_receipt", args=[self.order.pk, pending.pk])
+        self.assertEqual(self.client.get(account).status_code, 404)
+        self.assertEqual(self.client.get(pending_url).status_code, 404)
+        payment = record_direct_payment(
+            actor=self.waiter, order_id=self.order.pk, idempotency_key=uuid4(),
+            method="card", raw_pin=PIN, item_quantities={self.item.pk: 1},
+        )
+        part = reverse("orders:payment_receipt", args=[self.order.pk, payment.pk])
+        page = self.client.get(part, {"width": "58", "workspace": "products", "q": "Limonada"})
+        self.assertContains(page, "ticket-width-58")
+        self.assertContains(page, "Subpago #" + str(payment.pk))
+        self.assertContains(page, "Limonada")
+        self.assertContains(page, "$25.10")
+        self.assertContains(page, "q=Limonada")
+        self.assertContains(self.client.get(reverse("orders:detail", args=[self.order.pk])), part)
+        self.assertEqual(self.client.get(account).status_code, 404)
+        self.assertEqual(self.client.post(part).status_code, 405)
+
+        settle_payment(actor=self.waiter, order_id=self.order.pk, payment_id=pending.pk, method="cash", raw_pin=PIN)
+        amount_only = self.client.get(pending_url)
+        self.assertContains(amount_only, "Sin productos asignados")
+        self.assertNotContains(amount_only, "Limonada")
+        receipt = self.client.get(account)
+        for expected in ("Cuenta pagada", "$50.20", "Efectivo", "Tarjeta", "ticket-width-80"):
+            self.assertContains(receipt, expected)
+        self.assertNotContains(receipt, "Subpago #")
+        second_order = open_order(actor=self.waiter, table_id=self.order.table_id)
+        self.assertEqual(self.client.get(reverse("orders:payment_receipt", args=[second_order.pk, payment.pk])).status_code, 404)
+        other = make_operator("otro_mesero_ticket", User.Role.WAITER)
+        self.client.force_login(other)
+        self.assertEqual(self.client.get(part).status_code, 403)
+        self.assertEqual(self.client.get(account).status_code, 403)
+        self.client.force_login(self.manager)
+        cancel_payment(actor=self.manager, order_id=self.order.pk, payment_id=payment.pk, raw_pin=PIN, reason_code=REASON, settled=True)
+        self.assertEqual(self.client.get(account).status_code, 404)
+        self.assertEqual(self.client.get(part).status_code, 404)
+        self.assertContains(self.client.get(pending_url), "Pago individual")
+        self.assertEqual(self.order.payments.count(), 2)
+
+    def test_prints_amount_parts_with_their_original_rounding(self):
+        self.client.force_login(self.waiter)
+        self.order.refresh_from_db()
+        parts = prepare_payment(
+            actor=self.waiter, order_id=self.order.pk, idempotency_key=uuid4(),
+            parts=3, expected_updated_at=self.order.updated_at,
+        )
+        for payment, expected in zip(parts, ("$16.74", "$16.73", "$16.73"), strict=True):
+            settle_payment(actor=self.waiter, order_id=self.order.pk, payment_id=payment.pk, method="cash", raw_pin=PIN)
+            url = reverse("orders:payment_receipt", args=[self.order.pk, payment.pk])
+            self.assertContains(self.client.get(url), expected)
+
+    def test_kitchen_paper_is_shared_without_other_ticket_lines_or_prices(self):
+        self.client.force_login(self.waiter)
+        item = add_order_item(
+            actor=self.waiter, order_id=self.order.pk, product_id=self.item.product_id, quantity=1, notes="Sin hielo",
+        )
+        ticket = emit_kitchen_ticket(actor=self.waiter, order_id=self.order.pk, item_ids=[item.pk], idempotency_key=uuid4())
+        plain = self.client.get(reverse("orders:ticket_print", args=[ticket.pk]), {"width": 58})
+        panel = self.client.get(reverse("orders:board"), {"tab": "tickets", "order": self.order.pk, "ticket": ticket.pk, "width": 58})
+        for page in (plain, panel):
+            self.assertTemplateUsed(page, "orders/kitchen_ticket_paper.html")
+            for expected in ("Nota: Sin hielo", self.waiter.username, "1 × Limonada", "ticket-width-58"):
+                self.assertContains(page, expected)
+            self.assertNotContains(page, "2 × Limonada")
+            self.assertNotContains(page, "$25.10")
+        self.assertFalse(ticket.print_attempts.exists())
 
     def test_item_checkout_html_requires_csrf_and_does_not_render_pin(self):
         client = Client(enforce_csrf_checks=True)

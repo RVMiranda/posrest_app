@@ -1,0 +1,16 @@
+<article class="ticket-paper ticket-width-{{ width }}{% if workspace_paper %} workspace-print-paper{% endif %}{% if not can_print %} ticket-screen-only{% endif %}">
+  <header class="ticket-heading">
+    {% if workspace_paper %}<h3>Comanda {{ ticket.order_id }}-{{ ticket.number }}</h3>
+    {% else %}<h1>Comanda {{ ticket.order_id }}-{{ ticket.number }}</h1>{% endif %}
+  </header>
+  <p class="ticket-reference"><strong>Mesa {{ ticket.table_code_snapshot }}</strong><br>Emitió: {{ ticket.emitted_by.get_username }}</p>
+  {% if is_reprint %}<p><strong>Reimpresión</strong></p>{% endif %}
+  <ul class="ticket-kitchen-items">
+    {% for item in items %}
+    <li>
+      <strong>{{ item.quantity }} × {{ item.product_name_snapshot }}</strong>
+      {% if item.notes %}<p class="ticket-kitchen-note">Nota: {{ item.notes|linebreaksbr }}</p>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</article>

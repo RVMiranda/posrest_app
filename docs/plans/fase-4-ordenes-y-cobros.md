@@ -36,6 +36,8 @@ Cada rama parte de `develop` después de integrar la entrega anterior (**Flujo A
 
 El [área de trabajo del mesero](fase-4/feature-orders-workspace.md) incorpora en el PR 4 las operaciones de las primeras tres entregas. Consultar la [matriz de pruebas](fase-4/test-orders-workspace.md) y su [reporte de verificación](../reports/fase-4/verificacion-area-trabajo-mesero.md).
 
+El [ajuste de impresiones](fix-impresiones/fix-orders-impresion-de-tickets.md) documenta el ticket de cuenta pagada y la comanda de cocina como una entrega acotada sobre esta fase.
+
 ## 4. Criterios de cierre
 
 - Verificar en PostgreSQL 17 ocupación de mesa, bloqueos con conexiones independientes, colisiones e idempotencia, exactitud monetaria, permisos por objeto, PIN y rollback de operaciones y auditoría. Probar cambios de día operativo en `America/Mexico_City`.

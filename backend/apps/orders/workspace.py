@@ -52,6 +52,8 @@ def return_to_order(request, order, *, ticket=None):
             filters=filters,
         ))
     if ticket:
+        if request.GET.get("width") == "58":
+            return redirect(reverse("orders:ticket_print", args=[ticket]) + "?width=58")
         return redirect("orders:ticket_print", ticket_id=ticket)
     return redirect("orders:detail", order_id=order.pk)
 

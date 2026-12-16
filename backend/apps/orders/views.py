@@ -29,7 +29,7 @@ from .models import (
     PaymentStatus,
     PrintStatus,
 )
-from .payments import payment_balance
+from .payments import can_print_paid_account, payment_balance
 from .permissions import can_operate, require_order_permission
 from .selectors import board_rows
 from .services import (
@@ -81,6 +81,7 @@ def _order_context(request, order, form=None):
         "has_drafts": any(item.is_unissued for item in items),
         "total": balance["total"],
         "balance": balance,
+        "can_print_account": can_print_paid_account(order, balance),
         "payments": order.payments.prefetch_related("allocations__order_item"),
         "can_pay": can_pay,
         "can_close": can_transition and ready_for_payment and order.status == OrderStatus.OPEN and can_operate(request.user, "close_order", order),
@@ -260,7 +261,7 @@ def emit_ticket_view(request: HttpRequest, order_id: int) -> HttpResponse:
 
 def _ticket_for_view(request, ticket_id):
     require_order_permission(request.user, "view_order")
-    ticket = get_object_or_404(KitchenTicket.objects.select_related("order"), pk=ticket_id)
+    ticket = get_object_or_404(KitchenTicket.objects.select_related("order", "emitted_by"), pk=ticket_id)
     require_order_permission(request.user, "view_order", ticket.order)
     return ticket
 
