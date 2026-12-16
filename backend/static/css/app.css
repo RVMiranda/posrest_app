@@ -182,27 +182,6 @@ button.workspace-tile:active { background: var(--workspace-tint); }
   #workspace-panel { width: 100%; }
 }
 
-@media print {
-  @page workspace-ticket { margin: 0; }
-  .workspace-page:has(.workspace-print-paper) { background: white; color: black; }
-  .workspace-page:has(.workspace-print-paper) :is(.topbar, .skip-link, .workspace-header, .workspace-tabs, .workspace-status, #workspace-catalog, .workspace-panel-heading, .workspace-ticket-controls, [data-panel-toggle]) { display: none !important; }
-  .workspace-page:has(.workspace-print-paper) :is(main, .workspace-layout, #workspace-panel) {
-    display: block;
-    position: static;
-    max-height: none;
-    overflow: visible;
-    border: 0;
-    box-shadow: none;
-    margin: 0;
-    padding: 0;
-  }
-  .workspace-print-paper { page: workspace-ticket; padding: 3mm; font-size: 10pt; }
-  .workspace-print-paper ul { padding-left: 0; list-style: none; }
-  .workspace-print-paper li { break-inside: avoid; margin-bottom: 2mm; }
-  .workspace-print-paper.ticket-width-58 { width: 58mm; }
-  .workspace-print-paper.ticket-width-80 { width: 80mm; }
-}
-
 * {
   box-sizing: border-box;
 }

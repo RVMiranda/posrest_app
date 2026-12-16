@@ -1,14 +1,27 @@
+from collections import defaultdict
+from decimal import Decimal
+from urllib.parse import urlencode
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.http import Http404
 from django.shortcuts import get_object_or_404, render
+from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from .models import Order, OrderPayment, PaymentStatus
+from .models import (
+    ItemStatus,
+    Order,
+    OrderPayment,
+    PaymentMethod,
+    PaymentRecordStatus,
+    PaymentStatus,
+    SplitMode,
+)
 from .payment_forms import (
     AmountForm,
     DirectItemsPaymentForm,
@@ -20,9 +33,11 @@ from .payment_forms import (
     SettleForm,
 )
 from .payments import (
+    can_print_paid_account,
     cancel_order,
     cancel_payment,
     close_order,
+    payment_balance,
     prepare_payment,
     record_direct_payment,
     reopen_order,
@@ -30,7 +45,7 @@ from .payments import (
 )
 from .permissions import require_order_permission
 from .views import _form_errors, _order_error, _order_for_view
-from .workspace import render_workspace, return_to_order, workspace_tab
+from .workspace import render_workspace, return_to_order, workspace_tab, workspace_url
 
 ORDER_ACTIONS = {
     "reopen": ("Reabrir orden", "reopen_order", ReopenForm, reopen_order),
@@ -51,6 +66,56 @@ EXPLANATIONS = {
     "void": "El pago original quedará registrado y su importe pasará a conciliación. Esta acción no devuelve dinero.",
     "cancel-pending": "El importe y las unidades reservadas quedarán disponibles para otro subpago.",
 }
+
+
+@never_cache
+@login_required
+@require_GET
+def receipt_view(request, order_id, payment_id=None):
+    order = _order_for_view(request, order_id)
+    balance = payment_balance(order)
+    by_method = defaultdict(Decimal)
+    payment = None
+    if payment_id is None:
+        if not can_print_paid_account(order, balance):
+            raise Http404("La cuenta no está liquidada.")
+        entries = [
+            (item.quantity, item.product_name_snapshot, item.subtotal)
+            for item in order.items.exclude(status=ItemStatus.CANCELLED)
+        ]
+        for method, amount in order.payments.filter(status=PaymentRecordStatus.SETTLED).values_list("method", "amount"):
+            by_method[method] += amount
+        total = balance["total"]
+        if sum(by_method.values()) != total or sum(amount for _, _, amount in entries) != total:
+            raise Http404("La cuenta no está liquidada.")
+    else:
+        payment = get_object_or_404(
+            order.payments.prefetch_related("allocations__order_item"), pk=payment_id, status=PaymentRecordStatus.SETTLED,
+            amount__lt=balance["total"],
+        )
+        entries = [
+            (allocation.quantity, allocation.order_item.product_name_snapshot, allocation.quantity * allocation.unit_price_snapshot)
+            for allocation in payment.allocations.all()
+        ]
+        total = payment.amount
+        if payment.split_mode == SplitMode.ITEMS and sum(amount for _, _, amount in entries) != total:
+            raise Http404("No se puede comprobar el desglose del subpago.")
+        by_method[payment.method] = total
+
+    tab = workspace_tab(request)
+    filters = {key: request.GET[key] for key in ("category", "q") if tab == "products" and request.GET.get(key)}
+    back_url = (
+        workspace_url(tab, order=order.pk, panel=True, filters=filters)
+        if tab else reverse("orders:detail", args=[order.pk])
+    )
+    return render(request, "orders/receipt.html", {
+        "order": order, "payment": payment, "entries": entries, "total": total,
+        "paid_at": payment.settled_at if payment else order.paid_at,
+        "methods": [(label, by_method[value]) for value, label in PaymentMethod.choices if value in by_method],
+        "width": "58" if request.GET.get("width") == "58" else "80",
+        "paper_query": "&" + urlencode({"workspace": tab, **filters}) if tab else "",
+        "back_url": back_url,
+    })
 
 
 @never_cache

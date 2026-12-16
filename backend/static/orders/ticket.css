@@ -1,51 +1,67 @@
+.ticket-paper {
+  box-sizing: border-box;
+  max-inline-size: 100%;
+  padding: 3mm;
+  color: #111;
+  background: #fff;
+  font: 10pt/1.3 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.ticket-width-58 { inline-size: 58mm; }
+.ticket-width-80 { inline-size: 80mm; }
+.ticket-page .ticket-paper { margin: 0 auto; }
+.ticket-heading, .ticket-thanks { text-align: center; }
+.ticket-business { font-weight: 700; margin: 0 0 1mm; }
+.ticket-paper .ticket-heading :is(h1, h3) { font-size: 13pt; line-height: 1.15; margin: 0; }
+.ticket-reference { margin: 2mm 0; }
+
+.ticket-kitchen-items {
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid;
+  list-style: none;
+}
+
+.ticket-kitchen-items li { break-inside: avoid; padding-block: 1.5mm; }
+.ticket-kitchen-items li strong { font-size: 11pt; }
+.ticket-kitchen-note { margin: .5mm 0 0 2mm; }
+.ticket-section { border-top: 1px solid; padding-top: 1mm; }
+.ticket-items { width: 100%; table-layout: fixed; border-top: 1px solid; }
+.ticket-items tr { break-inside: avoid; }
+.ticket-items :is(th, td) { padding: .65mm .5mm; border: 0; vertical-align: top; }
+.ticket-items th:first-child { width: 16%; }
+.ticket-items th:last-child { width: 35%; }
+.ticket-items :is(th, td):last-child { text-align: right; }
+.ticket-summary { border-top: 1px solid; margin: 1mm 0 0; padding-top: 1mm; break-inside: avoid; }
+.ticket-summary > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto); gap: 1mm; }
+.ticket-summary dd { margin: 0; text-align: right; }
+.ticket-total { font-size: 11pt; font-weight: 700; margin-bottom: 1mm; }
+.ticket-total small { font-size: 8pt; }
+.ticket-thanks { margin: 3mm 0 0; }
+.ticket-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; margin-top: 1rem; }
+.ticket-actions [aria-current="true"] { border-color: currentColor; }
+
 @media print {
-  @page {
-    margin: 0;
-  }
+  @page thermal-ticket { margin: 0; }
 
-  body {
+  .ticket-page, .workspace-page:has(.workspace-print-paper) { background: #fff; color: #000; }
+  .ticket-page .container { max-width: none; padding: 0; }
+  .ticket-page .ticket-paper, .workspace-print-paper { page: thermal-ticket; margin: 0; color: #000; }
+  .ticket-controls, .ticket-paper.ticket-screen-only { display: none !important; }
+  .workspace-page:has(.workspace-print-paper) :is(
+    .topbar, .skip-link, .workspace-header, .workspace-tabs, .workspace-status, #workspace-error,
+    #workspace-catalog, .workspace-panel-heading, .workspace-ticket-controls, [data-panel-toggle]
+  ) { display: none !important; }
+  .workspace-page:has(.workspace-print-paper) :is(main, .workspace-layout, #workspace-panel) {
+    display: block;
+    position: static;
+    max-height: none;
+    overflow: visible;
+    border: 0;
+    box-shadow: none;
     margin: 0;
-    background: white;
-    color: black;
-  }
-
-  .container {
-    max-width: none;
     padding: 0;
-  }
-
-  .ticket-controls,
-  .ticket-screen-only {
-    display: none;
-  }
-
-  .ticket-paper {
-    border: none;
-    margin: 0;
-    padding: 3mm;
-    overflow-wrap: anywhere;
-    font-size: 10pt;
-  }
-
-  .ticket-width-58 {
-    width: 58mm;
-  }
-
-  .ticket-width-80 {
-    width: 80mm;
-  }
-
-  .ticket-paper h1 {
-    font-size: 13pt;
-  }
-
-  .ticket-paper ul {
-    list-style: none;
-    padding-left: 0;
-  }
-
-  .ticket-paper li {
-    break-inside: avoid;
-    padding-bottom: 2mm;
   }
 }

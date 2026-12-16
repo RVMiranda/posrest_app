@@ -1,14 +1,5 @@
 <section>
-  <div class="workspace-print-paper ticket-width-{{ preview.width }}">
-    <h3>Comanda {{ order.pk }}-{{ preview.ticket.number }}</h3>
-    <p>Mesa {{ preview.ticket.table_code_snapshot }} · {{ preview.ticket.emitted_at|date:"d/m/Y H:i" }}</p>
-    {% if preview.is_reprint %}<p><strong>Reimpresión</strong></p>{% endif %}
-    <ul>
-      {% for item in preview.items %}
-      <li><strong>{{ item.quantity }} × {{ item.product_name_snapshot }}</strong>{% if item.notes %}<br>{{ item.notes|linebreaksbr }}{% endif %}</li>
-      {% endfor %}
-    </ul>
-  </div>
+  {% include "orders/kitchen_ticket_paper.html" with ticket=preview.ticket items=preview.items width=preview.width is_reprint=preview.is_reprint can_print=preview.can_print workspace_paper=True only %}
   <div class="workspace-ticket-controls">
     <p class="workspace-badge">{{ preview.ticket.get_print_status_display }}</p>
     {% if preview.contains_cancellation %}<p>Comanda histórica con cancelación registrada.</p>{% endif %}

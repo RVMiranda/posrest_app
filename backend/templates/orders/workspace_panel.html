@@ -127,6 +127,8 @@
       <button id="workspace-emit-button" class="btn btn-primary workspace-main-action" form="workspace-emit" type="submit">
         Emitir comanda<span data-emit-count></span>
       </button>
+      {% elif can_print_account %}
+      <a class="btn btn-primary workspace-main-action" href="{% url 'orders:account_receipt' order.pk %}{{ workspace_suffix }}" hx-boost="false">Imprimir ticket de cuenta</a>
       {% endif %}
     </div>
   {% endif %}

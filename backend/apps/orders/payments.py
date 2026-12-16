@@ -44,6 +44,14 @@ def payment_balance(order):
     }
 
 
+def can_print_paid_account(order, balance):
+    return (
+        order.payment_status == PaymentStatus.PAID and order.paid_at is not None
+        and balance["total"] > 0 and balance["paid"] == balance["total"]
+        and not balance["reserved"] and not balance["reconciliation"]
+    )
+
+
 def _conflict(message):
     return ValidationError(message, code="conflict")
 
