@@ -5,6 +5,7 @@
   let returnFocus = "";
   let catalogScroll = 0;
   let lastInteraction = performance.now();
+  let toastTimer;
 
   const root = () => document.getElementById("workspace");
   const panelScroller = (area) => area.querySelector(".workspace-order-scroll, .workspace-panel:not(:has(.workspace-order-scroll))");
@@ -25,13 +26,24 @@
     const region = document.getElementById("workspace-announcements");
     if (region) region.textContent = text;
   };
+  function showStatus() {
+    clearTimeout(toastTimer);
+    const status = document.getElementById("workspace-status");
+    const text = status?.textContent.trim();
+    if (!text) return;
+    live(text);
+    toastTimer = setTimeout(() => {
+      status.replaceChildren();
+      live("");
+    }, 5000);
+  }
   const announce = (text) => {
     const status = document.getElementById("workspace-status");
     if (status) {
       const line = document.createElement("p");
       line.textContent = text;
       status.replaceChildren(line);
-      live(text);
+      showStatus();
     }
   };
 
@@ -153,6 +165,7 @@
       selections.clear();
     }
     reconcile(area);
+    showStatus();
   });
   document.addEventListener("change", (event) => {
     const input = event.target;
@@ -218,8 +231,7 @@
     if (!area || detail.elt?.id !== "workspace") return;
     const operation = pending;
     reconcile(area);
-    const status = area.querySelector("#workspace-status").textContent.trim();
-    if (status) live(status);
+    showStatus();
     if (!operation) return;
     if (operation.oldOrder === area.dataset.order) {
       for (const id of operation.opened) {
@@ -253,7 +265,10 @@
       queueMicrotask(() => document.getElementById(nextLink)?.click());
     }
   });
-  document.addEventListener("htmx:historyRestore", () => reconcile(root()));
+  document.addEventListener("htmx:historyRestore", () => {
+    reconcile(root());
+    showStatus();
+  });
 
   async function refresh() {
     const area = root();

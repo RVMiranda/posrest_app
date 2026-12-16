@@ -6,6 +6,7 @@ from django.contrib.auth.views import LoginView, LogoutView
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from .forms import ManagedUserCreateForm, ManagedUserRoleForm, PosRestLoginForm
@@ -27,6 +28,11 @@ class PosRestLoginView(LoginView):
     authentication_form = PosRestLoginForm
     redirect_authenticated_user = True
 
+    def get_success_url(self):
+        if self.request.user.role == User.Role.WAITER:
+            return reverse("orders:board")
+        return super().get_success_url()
+
     def form_valid(self, form):
         response = super().form_valid(form)
         audit_logger.info("user_login user=%s role=%s", self.request.user.username, self.request.user.role)
@@ -45,6 +51,8 @@ class PosRestLogoutView(LogoutView):
 @login_required
 @require_GET
 def dashboard_view(request: HttpRequest) -> HttpResponse:
+    if request.user.role == User.Role.WAITER:
+        return redirect("orders:board")
     return render(
         request,
         "accounts/dashboard.html",

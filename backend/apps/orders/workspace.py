@@ -3,6 +3,7 @@ from urllib.parse import urlencode
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
+from django.core.paginator import Paginator
 from django.http import Http404
 from django.shortcuts import redirect, render
 from django.urls import reverse
@@ -13,6 +14,7 @@ from apps.menu.selectors import available_products
 
 from .forms import OrderItemForm, OrderItemVersionForm
 from .models import MAX_QUANTITY, ItemStatus, Order, OrderItem
+from .selectors import daily_table_tickets
 from .services import add_order_item, remove_pending_item, update_pending_item
 
 TABS = {"tables": "Mesas", "products": "Productos", "tickets": "Comandas"}
@@ -87,10 +89,20 @@ def render_workspace(
     category = identifier(request.GET.get("category"))
     query = request.GET.get("q", "").strip()[:120]
     ticket_id = identifier(request.GET.get("ticket"))
+    preview = None
+    active_order = order
+    if tab == "tickets" and ticket_id:
+        ticket = _ticket_for_view(request, ticket_id)
+        if table_id != ticket.order.table_id:
+            raise Http404
+        active_order = selected_table[1] if selected_table else None
+        order = ticket.order
+        preview = _ticket_context(request, ticket)
     context = {
         **board, "tab": tab, "action": action, "workspace_error": error,
         "selected_table": selected_table, "table_id": table_id, "zones": sorted({row[0].zone for row in rows if row[0].zone}),
         "zone": zone, "occupancy": occupancy, "category_id": category, "query": query,
+        "selected_ticket": preview,
         "show_panel": request.GET.get("panel") == "1" or bool(action) or show_panel,
         "picked": picked or identifier(request.GET.get("picked")), "changed": changed,
         "workspace_suffix": "?" + urlencode({
@@ -122,13 +134,13 @@ def render_workspace(
             for product in products
         ]
         context["has_matches"] = any(matches for _, matches in context["products"])
-    if tab == "tickets" and ticket_id:
-        ticket = _ticket_for_view(request, ticket_id)
-        if not order or ticket.order_id != order.pk:
-            raise Http404
-        context["selected_ticket"] = _ticket_context(request, ticket)
+    if tab == "tickets" and (order or selected_table) and not refresh:
+        day, tickets = daily_table_tickets(request.user, table_id)
+        context["ticket_day"] = day
+        context["ticket_page"] = Paginator(tickets, 24).get_page(request.GET.get("page"))
     context["tabs"] = [
-        (key, label, workspace_url(key, order=order.pk if order else None, table=table_id if not order else None))
+        (key, label, workspace_url(key, order=active_order.pk if active_order else None,
+                                   table=table_id if not active_order else None))
         for key, label in TABS.items()
     ]
     filters = {

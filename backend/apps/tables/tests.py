@@ -186,7 +186,7 @@ class TableWebTests(TestCase):
             Permission.objects.get(content_type__app_label="tables", codename="manage_tables")
         )
         self.client.force_login(self.waiter)
-        self.assertNotContains(self.client.get(reverse("accounts:dashboard")), "Administrar mesas")
+        self.assertNotContains(self.client.get(reverse("accounts:dashboard"), follow=True), "Administrar mesas")
         listing = self.client.get(reverse("tables:list"))
         self.assertContains(listing, "Mesa uno")
         self.assertNotContains(listing, "Mesa oculta")

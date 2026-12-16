@@ -6,3 +6,4 @@
 - [Puntos por confirmar de cierre y cobros](por-confirmar-cierre-y-cobros.md) · Observaciones de auditoría y definiciones pendientes con el cliente/PM.
 - [Verificación del área de trabajo del mesero](verificacion-area-trabajo-mesero.md) · Cuarta entrega, pendiente de revisión.
 - [Verificación de impresiones](verificacion-impresiones.md) · Ticket de cuenta, comprobantes individuales y comanda de cocina.
+- [Verificación del flujo para la demostración](verificacion-servicio-demostracion.md) · Cobros, mesas y comandas del día.

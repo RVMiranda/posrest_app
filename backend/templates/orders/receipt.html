@@ -44,7 +44,7 @@
     <p class="ticket-thanks">Gracias por su visita</p>
   </article>
   <nav class="ticket-controls ticket-actions" aria-label="Opciones de impresión">
-    <a class="btn btn-secondary" href="{{ back_url }}">Volver a la orden</a>
+    <a class="btn btn-secondary" href="{{ back_url }}"{% if not payment %} data-paid-account-return{% endif %}>{% if payment %}Volver a la orden{% else %}Volver a mesas{% endif %}</a>
     <a class="btn btn-secondary" href="?width=58{{ paper_query }}"{% if width == "58" %} aria-current="true"{% endif %}>58 mm</a>
     <a class="btn btn-secondary" href="?width=80{{ paper_query }}"{% if width == "80" %} aria-current="true"{% endif %}>80 mm</a>
     <button class="btn btn-primary" type="button" data-print-ticket hidden>Imprimir</button>

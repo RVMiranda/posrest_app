@@ -250,7 +250,7 @@ class AuditViewTests(TestCase):
                 self.client.force_login(user)
                 self.assertEqual(self.client.get(self.view_url).status_code, expected)
         self.client.force_login(self.waiter)
-        self.assertNotContains(self.client.get(reverse("accounts:dashboard")), self.view_url)
+        self.assertNotContains(self.client.get(reverse("accounts:dashboard"), follow=True), self.view_url)
         self.client.force_login(self.manager)
         self.assertContains(self.client.get(reverse("accounts:dashboard")), self.view_url)
         self.manager.is_active = False

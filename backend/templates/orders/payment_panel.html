@@ -1,39 +1,33 @@
 <section class="card{% if workspace_suffix %} workspace-payment-card{% endif %}">
-  <h2>Cobros</h2>
+  {% if not workspace_suffix %}<h2>Cobros</h2>{% endif %}
   {% if can_print_account and not workspace_suffix %}
   <a class="btn btn-primary" href="{% url 'orders:account_receipt' order.pk %}">Imprimir ticket de cuenta</a>
   {% endif %}
   {% if order.status != "cancelled" %}
-  <dl>
-    <dt>Total vigente</dt><dd>{{ balance.total|floatformat:2 }}</dd>
-    <dt>Cobrado vigente</dt><dd>{{ balance.paid|floatformat:2 }}</dd>
-    <dt>Reservado</dt><dd>{{ balance.reserved|floatformat:2 }}</dd>
-    <dt>Pendiente de cobro</dt><dd>{{ balance.outstanding|floatformat:2 }}</dd>
-    {% if not balance.reconciliation %}<dt>Disponible para repartir</dt><dd>{{ balance.available|floatformat:2 }}</dd>{% endif %}
+  <dl class="payment-preview">
+    <div class="payment-balance"><dt>Pendiente de cobro</dt><dd>${{ balance.outstanding|floatformat:2 }}</dd></div>
+    {% if balance.paid %}<div><dt>Cobrado</dt><dd>${{ balance.paid|floatformat:2 }}</dd></div>{% endif %}
+    {% if balance.reserved %}
+    <div><dt>Reservado</dt><dd>${{ balance.reserved|floatformat:2 }}</dd></div>
+    {% if not balance.reconciliation %}<div><dt>Disponible para repartir</dt><dd>${{ balance.available|floatformat:2 }}</dd></div>{% endif %}
+    {% endif %}
     {% if balance.reconciliation %}
-    <dt>Importe anulado por conciliar</dt><dd>{{ balance.reconciliation|floatformat:2 }}</dd>
+    <div><dt>Importe anulado por conciliar</dt><dd>${{ balance.reconciliation|floatformat:2 }}</dd></div>
     {% endif %}
   </dl>
   {% endif %}
   {% if balance.reconciliation %}<p role="status">La orden tiene una anulación por conciliar. Los nuevos cobros están bloqueados.</p>{% endif %}
-  {% if can_close or can_reopen or can_cancel_order or can_pay %}
-  <div class="catalog-actions">
-    {% if can_close %}
-    <form method="post" action="{% url 'orders:close' order.pk %}{{ workspace_suffix }}">
-      {% csrf_token %}
-      <button class="btn btn-secondary" type="submit">Cerrar orden</button>
-    </form>
-    {% endif %}
-    {% if can_reopen %}<a class="btn btn-secondary" href="{% url 'orders:payment_action' order.pk 'reopen' %}{{ workspace_suffix }}">Reabrir orden</a>{% endif %}
-    {% if can_cancel_order %}<a class="btn btn-danger" href="{% url 'orders:payment_action' order.pk 'cancel' %}{{ workspace_suffix }}">Cancelar orden</a>{% endif %}
-    {% if can_pay and balance.available > 0 %}
-    <a class="btn btn-primary" href="{% url 'orders:payment_action' order.pk 'direct' %}{{ workspace_suffix }}">Cobrar importe</a>
-    <a class="btn btn-secondary" href="{% url 'orders:payment_action' order.pk 'direct-items' %}{{ workspace_suffix }}">Cobrar productos</a>
-    <a class="btn btn-secondary" href="{% url 'orders:payment_action' order.pk 'amount' %}{{ workspace_suffix }}">Reservar por importe</a>
-    <a class="btn btn-secondary" href="{% url 'orders:payment_action' order.pk 'items' %}{{ workspace_suffix }}">Reservar por productos</a>
-    <a class="btn btn-secondary" href="{% url 'orders:payment_action' order.pk 'equal' %}{{ workspace_suffix }}">Dividir en partes iguales</a>
-    {% endif %}
-  </div>
+  {% if can_pay and balance.available > 0 %}
+  <a class="btn btn-primary payment-primary" href="{% url 'orders:payment_action' order.pk 'direct' %}{{ workspace_suffix }}">Cobrar importe</a>
+  <details class="payment-options" id="payment-split-options">
+    <summary>Dividir cuenta</summary>
+    <div class="payment-option-grid">
+      <a class="btn btn-secondary" href="{% url 'orders:payment_action' order.pk 'direct-items' %}{{ workspace_suffix }}">Cobrar productos</a>
+      <a class="btn btn-secondary" href="{% url 'orders:payment_action' order.pk 'equal' %}{{ workspace_suffix }}">Partes iguales</a>
+      <a class="btn btn-secondary" href="{% url 'orders:payment_action' order.pk 'amount' %}{{ workspace_suffix }}">Reservar por importe</a>
+      <a class="btn btn-secondary" href="{% url 'orders:payment_action' order.pk 'items' %}{{ workspace_suffix }}">Reservar por productos</a>
+    </div>
+  </details>
   {% endif %}
   {% if payments %}
   <div class="catalog-table">
@@ -66,5 +60,20 @@
       </tbody>
     </table>
   </div>
+  {% endif %}
+  {% if can_close or can_reopen or can_cancel_order %}
+  <details class="payment-options" id="payment-order-options">
+    <summary>Gestionar orden</summary>
+    <div class="catalog-actions">
+      {% if can_close %}
+      <form method="post" action="{% url 'orders:close' order.pk %}{{ workspace_suffix }}">
+        {% csrf_token %}
+        <button class="btn btn-secondary" type="submit">Cerrar orden</button>
+      </form>
+      {% endif %}
+      {% if can_reopen %}<a class="btn btn-secondary" href="{% url 'orders:payment_action' order.pk 'reopen' %}{{ workspace_suffix }}">Reabrir orden</a>{% endif %}
+      {% if can_cancel_order %}<a class="btn btn-danger" href="{% url 'orders:payment_action' order.pk 'cancel' %}{{ workspace_suffix }}">Cancelar orden</a>{% endif %}
+    </div>
+  </details>
   {% endif %}
 </section>
