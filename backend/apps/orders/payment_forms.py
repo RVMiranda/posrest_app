@@ -56,6 +56,7 @@ class ItemsPaymentForm(PaymentIntentForm):
             self.fields[f"item_{item.pk}"] = forms.IntegerField(
                 label=f"{item.product_name_snapshot} · hasta {item.quantity} unidades · {item.unit_price_snapshot:.2f} por unidad",
                 min_value=0, max_value=item.quantity, required=False,
+                widget=forms.NumberInput(attrs={"data-unit-cents": int(item.unit_price_snapshot * 100)}),
             )
 
     def clean(self):

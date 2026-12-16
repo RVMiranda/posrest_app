@@ -38,6 +38,8 @@ El [área de trabajo del mesero](fase-4/feature-orders-workspace.md) incorpora e
 
 El [ajuste de impresiones](fix-impresiones/fix-orders-impresion-de-tickets.md) documenta el ticket de cuenta pagada y la comanda de cocina como una entrega acotada sobre esta fase.
 
+El [ajuste de Servicio para la demostración](fase-4/fix-orders-demo-flow.md) abarca la estructura de cobros, los importes en formularios, el retorno a Mesas, las comandas del día y el acceso del mesero.
+
 ## 4. Criterios de cierre
 
 - Verificar en PostgreSQL 17 ocupación de mesa, bloqueos con conexiones independientes, colisiones e idempotencia, exactitud monetaria, permisos por objeto, PIN y rollback de operaciones y auditoría. Probar cambios de día operativo en `America/Mexico_City`.

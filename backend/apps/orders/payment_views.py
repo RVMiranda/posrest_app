@@ -7,7 +7,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.http import Http404
-from django.shortcuts import get_object_or_404, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
@@ -104,7 +104,7 @@ def receipt_view(request, order_id, payment_id=None):
 
     tab = workspace_tab(request)
     filters = {key: request.GET[key] for key in ("category", "q") if tab == "products" and request.GET.get(key)}
-    back_url = (
+    back_url = reverse("orders:board") if payment is None else (
         workspace_url(tab, order=order.pk, panel=True, filters=filters)
         if tab else reverse("orders:detail", args=[order.pk])
     )
@@ -161,7 +161,13 @@ def payment_action_view(request, order_id, action, payment_id=None):
         payment = get_object_or_404(order.payments, pk=payment_id)
         fields["payment_id"] = payment_id
     form_args = {"order": order} if issubclass(form_class, ItemsPaymentForm | EqualSplitForm) else {}
+    balance = payment_balance(order)
+    if action == "direct":
+        form_args["initial"] = {"amount": max(balance["available"], Decimal(0))}
     form = form_class(request.POST if request.method == "POST" else None, **form_args)
+    form.order_fields(["amount", "method", "raw_pin"] if not isinstance(form, ItemsPaymentForm) else [
+        *[name for name in form.fields if name.startswith("item_")], "method", "raw_pin",
+    ])
     status = 200
     if form.is_valid():
         fields.update(form.payment_fields() if isinstance(form, ItemsPaymentForm) else form.cleaned_data)
@@ -174,10 +180,16 @@ def payment_action_view(request, order_id, action, payment_id=None):
             status = 409 if getattr(exc, "code", None) == "conflict" else 200
         else:
             messages.success(request, "Operación registrada.")
+            if action in {"direct", "direct-items", "settle"} and workspace_tab(request):
+                order.refresh_from_db(fields=["payment_status"])
+                if order.payment_status == PaymentStatus.PAID:
+                    return redirect(workspace_url(order=order.pk, panel=True))
             return return_to_order(request, order)
     context = {
         "order": order, "payment": payment, "form": form, "title": title,
         "explanation": EXPLANATIONS.get(action, ""),
+        "payment_balance": payment_balance(order) if form.is_bound else balance,
+        "show_amount_preview": action in {"amount", "items", "equal", "direct", "direct-items"},
     }
     if workspace_tab(request):
         return render_workspace(request, order=order, action=context, status=status)

@@ -15,7 +15,11 @@
   <a class="skip-link" href="#main-content">Ir al contenido</a>
   <header class="topbar">
     <div class="container topbar-inner">
+      {% if user.is_authenticated and user.role == "waiter" %}
+      <a class="brand" href="{% url 'orders:board' %}">POSRest</a>
+      {% else %}
       <a class="brand" href="{% url 'accounts:dashboard' %}">POSRest</a>
+      {% endif %}
       {% if user.is_authenticated %}
       <nav class="nav">
         <span class="user-badge">{{ user.username }} ({{ user.get_role_display }})</span>

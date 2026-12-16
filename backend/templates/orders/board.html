@@ -5,6 +5,7 @@
 {% block extra_head %}
 <link rel="stylesheet" href="{% static 'orders/ticket.css' %}">
 <script src="{% static 'orders/workspace.js' %}" defer></script>
+<script src="{% static 'orders/payment-preview.js' %}" defer></script>
 {% endblock %}
 {% block notices %}{% endblock %}
 {% block content %}
@@ -90,18 +91,27 @@
         <p role="status" data-empty-catalog {% if has_matches %}hidden{% endif %}>No hay productos para esta búsqueda.</p>
       </div>
       {% else %}
-      <h2 id="workspace-catalog-title">Comandas{% if order %} de la mesa {{ order.table.code }}{% endif %}</h2>
-      {% if order %}
-      <div class="workspace-grid">
-        {% for ticket in tickets %}
-        <a id="workspace-ticket-{{ ticket.pk }}" class="workspace-tile" href="?tab=tickets&amp;order={{ order.pk }}&amp;ticket={{ ticket.pk }}&amp;panel=1"
+      <h2 id="workspace-catalog-title">Comandas{% if order %} de la mesa {{ order.table.code }}{% elif selected_table %} de la mesa {{ selected_table.0.code }}{% endif %}</h2>
+      {% if ticket_day %}
+      <p class="workspace-day">Día operativo · {{ ticket_day|date:"d/m/Y" }}</p>
+      <div class="workspace-grid workspace-ticket-grid">
+        {% for ticket in ticket_page %}
+        <a id="workspace-ticket-{{ ticket.pk }}" class="workspace-tile" href="?tab=tickets&amp;table={{ table_id }}&amp;ticket={{ ticket.pk }}&amp;panel=1&amp;page={{ ticket_page.number }}"
           {% if selected_ticket.ticket.pk == ticket.pk %}aria-current="true"{% endif %}>
-          <strong>Comanda {{ order.pk }}-{{ ticket.number }}</strong>
+          <strong>Comanda {{ ticket.order_id }}-{{ ticket.number }}</strong>
+          <time datetime="{{ ticket.emitted_at|date:'c' }}">{{ ticket.emitted_at|date:"H:i" }}</time>
           <span class="workspace-badge">{{ ticket.get_print_status_display }}</span>
         </a>
-        {% empty %}<p>Esta orden aún no tiene comandas.</p>{% endfor %}
+        {% empty %}<p>Esta mesa aún no tiene comandas del día disponibles.</p>{% endfor %}
       </div>
-      {% else %}<p>Selecciona una orden desde Mesas para consultar sus comandas.</p>{% endif %}
+      {% if ticket_page.has_other_pages %}
+      <nav class="workspace-inline workspace-pagination" aria-label="Páginas de comandas">
+        {% if ticket_page.has_previous %}<a class="btn btn-secondary" href="?tab=tickets&amp;table={{ table_id }}&amp;page={{ ticket_page.previous_page_number }}">Anterior</a>{% endif %}
+        <span>Página {{ ticket_page.number }} de {{ ticket_page.paginator.num_pages }}</span>
+        {% if ticket_page.has_next %}<a class="btn btn-secondary" href="?tab=tickets&amp;table={{ table_id }}&amp;page={{ ticket_page.next_page_number }}">Siguiente</a>{% endif %}
+      </nav>
+      {% endif %}
+      {% else %}<p>Selecciona una mesa para consultar sus comandas.</p>{% endif %}
       {% endif %}
     </section>
     {% include "orders/workspace_panel.html" %}

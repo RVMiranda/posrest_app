@@ -369,9 +369,10 @@ class AccountsViewsAndAdminAccessTests(TestCase):
     def test_login_and_logout_flow(self):
         response = self.client.post(
             reverse("accounts:login"),
-            data={"username": self.waiter.username, "password": self.password},
+            data={"username": self.waiter.username, "password": self.password, "next": reverse("accounts:dashboard")},
         )
-        self.assertRedirects(response, reverse("accounts:dashboard"))
+        self.assertRedirects(response, reverse("orders:board"))
+        self.assertRedirects(self.client.get(reverse("accounts:dashboard")), reverse("orders:board"))
 
         logout_response = self.client.post(reverse("accounts:logout"))
         self.assertRedirects(logout_response, reverse("accounts:login"))

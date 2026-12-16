@@ -19,6 +19,7 @@ from apps.audit.models import AuditEvent
 
 from .models import (
     ItemStatus,
+    KitchenTicket,
     OperatorPinAttempt,
     OrderPayment,
     OrderStatus,
@@ -42,6 +43,7 @@ from .services import (
     emit_kitchen_ticket,
     mark_item_delivered,
     open_order,
+    record_ticket_print,
 )
 from .test_exceptions import prepare_item
 from .tests import make_catalog, make_operator
@@ -318,6 +320,46 @@ class PaymentWebTests(TestCase):
         table, _, product = make_catalog(cls.manager)
         cls.order = open_order(actor=cls.waiter, table_id=table.pk)
         cls.item, _ = prepare_item(cls.waiter, cls.order, product)
+
+    def test_workspace_shows_amounts_and_returns_to_fresh_tables_on_settlement(self):
+        self.client.force_login(self.waiter)
+        direct = reverse("orders:payment_action", args=[self.order.pk, "direct"]) + "?workspace=products"
+        self.assertContains(self.client.get(direct), 'value="50.20"')
+        for action in ("items", "amount", "equal", "direct-items"):
+            url = reverse("orders:payment_action", args=[self.order.pk, action])
+            self.assertContains(self.client.get(url), "Disponible para cobrar o reservar")
+        result = self.client.post(direct, {"idempotency_key": uuid4(), "amount": "50.20", "method": "cash", "raw_pin": PIN}, follow=True)
+        self.assertContains(result, "Imprimir ticket de cuenta")
+        self.assertContains(result, "Libre")
+        self.assertEqual(result.request["PATH_INFO"], reverse("orders:board"))
+        receipt = self.client.get(reverse("orders:account_receipt", args=[self.order.pk]))
+        self.assertContains(receipt, "Volver a mesas")
+
+    def test_daily_ticket_history_survives_settlement_respects_midnight_and_waiter_scope(self):
+        ticket = self.item.kitchen_ticket
+        zone = timezone.get_default_timezone()
+        start = timezone.localtime().replace(hour=0, minute=0, second=0, microsecond=0, tzinfo=zone)
+        earlier = emit_kitchen_ticket(
+            actor=self.waiter, order_id=self.order.pk, idempotency_key=uuid4(),
+            item_ids=[add_order_item(actor=self.waiter, order_id=self.order.pk, product_id=self.item.product_id, quantity=1).pk],
+        )
+        KitchenTicket.objects.filter(pk=earlier.pk).update(emitted_at=start - timedelta(microseconds=1))
+        KitchenTicket.objects.filter(pk=ticket.pk).update(emitted_at=start)
+        record_ticket_print(actor=self.waiter, order_id=self.order.pk, ticket_id=earlier.pk,
+                            idempotency_key=uuid4(), outcome="printed", is_reprint=False)
+        record_direct_payment(actor=self.waiter, order_id=self.order.pk, idempotency_key=uuid4(),
+                              method="cash", raw_pin=PIN, amount=Decimal("75.30"))
+        board = reverse("orders:board")
+        filters = {"tab": "tickets", "table": self.order.table_id}
+        self.client.force_login(self.waiter)
+        with patch("apps.orders.selectors.timezone.now", return_value=start + timedelta(minutes=1)):
+            result = self.client.get(board, filters)
+            self.assertContains(result, f"workspace-ticket-{ticket.pk}")
+            self.assertNotContains(result, f"workspace-ticket-{earlier.pk}")
+            self.assertContains(self.client.get(board, filters | {"ticket": ticket.pk}), "2 × Limonada")
+            self.client.force_login(make_operator("mesero_sin_comandas", User.Role.WAITER))
+            self.assertNotContains(self.client.get(board, filters), f"workspace-ticket-{ticket.pk}")
+            self.assertEqual(self.client.get(board, filters | {"ticket": ticket.pk}).status_code, 403)
 
     def test_prints_mixed_receipts_only_for_valid_payments_in_the_order(self):
         self.client.force_login(self.waiter)
