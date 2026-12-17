@@ -1,7 +1,7 @@
 # Plan Fase 4 — Órdenes, comandas, excepciones y cobros
 
 - **Fecha:** 11 de diciembre de 2026
-- **Estado:** Captura, Excepciones y Cierre y cobros integrados hasta el PR #12 (`develop` en `f334fb9`). El área de trabajo del mesero está implementada en `feat/orders-workspace` y pendiente de revisión independiente.
+- **Estado:** Fase 4 completa e integrada en `develop` (`3728f66`, PRs #8 a #15, incluyendo Área de trabajo del mesero, comprobantes de pago y ajuste de demostración). Refinamientos operativos de Prioridad 1 planificados en [Refinamiento P1](refinamiento-p1.md).
 - **Depende de:** [Fase 1](fase-1-fundamentos.md), [Fase 2 — Auditoría](fase-2-auditoria.md) y [Fase 3 — Catálogos](fase-3-catalogos.md).
 - **Requisitos:** [Órdenes, comandas y cobro](../requirements/ordenes-y-comandas.md) · [Roles e integridad](../requirements/roles-e-integridad.md).
 - **Reportes:** [Fase 4](../reports/fase-4/README.md).
