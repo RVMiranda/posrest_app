@@ -5,6 +5,7 @@ from django.contrib.auth.models import Group, Permission
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ImproperlyConfigured, PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
+from django.views.decorators.debug import sensitive_variables
 from psycopg.errors import UniqueViolation
 
 from .models import User
@@ -124,7 +125,45 @@ def require_user_role_manager(actor: User, *, action: str) -> None:
         raise PermissionDenied("Solo un administrador autorizado puede administrar roles de usuario.")
 
 
+def can_change_target_role(actor: User | None, target: User) -> bool:
+    return bool(
+        actor
+        and can_change_user_roles(actor)
+        and target.pk != actor.pk
+        and not target.is_superuser
+    )
+
+
+def can_edit_user(actor: User | None, target: User) -> bool:
+    if not actor or not can_manage_users(actor):
+        return False
+    if target.pk == actor.pk:
+        return True
+    if target.is_superuser and not actor.is_superuser:
+        return False
+    if target.is_admin_role:
+        return can_change_user_roles(actor)
+    return True
+
+
+def require_can_edit_user(actor: User, target: User, *, action: str = "edit_admin") -> None:
+    _require_user_manager(actor)
+    if target.pk == actor.pk:
+        return
+    if target.is_superuser and not actor.is_superuser:
+        audit_logger.warning(
+            "admin_privilege_escalation_blocked actor=%s role=%s action=%s",
+            actor.username,
+            actor.role,
+            action,
+        )
+        raise PermissionDenied("No tienes permiso para editar esta cuenta administrativa.")
+    if target.is_admin_role:
+        require_user_role_manager(actor, action=action)
+
+
 @transaction.atomic
+@sensitive_variables()
 def create_managed_user(
     *,
     actor: User,
@@ -203,6 +242,146 @@ def deactivate_managed_user(*, actor: User, target_id: int) -> User:
             partial(
                 audit_logger.info,
                 "user_deactivated actor=%s target=%s role=%s",
+                actor.username,
+                target.username,
+                target.role,
+            )
+        )
+    return target
+
+
+@transaction.atomic
+@sensitive_variables()
+def update_managed_user(
+    *,
+    actor: User,
+    target_id: int,
+    username: str,
+    first_name: str = "",
+    last_name: str = "",
+    email: str = "",
+    role: str | None = None,
+    new_password: str = "",
+    raw_pin: str = "",
+    clear_pin: bool = False,
+) -> tuple[User, bool]:
+    _require_user_manager(actor)
+
+    target = User.objects.select_for_update().get(pk=target_id)
+    require_can_edit_user(actor, target, action="edit_admin")
+
+    if clear_pin and raw_pin:
+        raise ValidationError("No puedes asignar y quitar el PIN operativo al mismo tiempo.")
+
+    clean_values = {
+        "username": username.strip(),
+        "first_name": first_name.strip(),
+        "last_name": last_name.strip(),
+        "email": email.strip(),
+    }
+    changed_fields: list[str] = []
+    update_fields: list[str] = []
+    for field_name, value in clean_values.items():
+        if getattr(target, field_name) != value:
+            setattr(target, field_name, value)
+            changed_fields.append(field_name)
+            update_fields.append(field_name)
+
+    old_role = target.role
+    role_changed = False
+    if role is not None and role != old_role:
+        require_user_role_manager(actor, action="change_user_role")
+        if role not in User.Role.values:
+            raise ValidationError("Rol de usuario inválido.")
+        if target.pk == actor.pk or target.is_superuser:
+            raise ValidationError("El rol de esta cuenta no se puede cambiar.")
+        target.role = role
+        target.is_staff = role == User.Role.ADMIN
+        update_fields.extend(["role", "is_staff"])
+        role_changed = True
+
+    password_changed = False
+    if new_password:
+        validate_password(new_password, user=target)
+        target.set_password(new_password)
+        update_fields.append("password")
+        password_changed = True
+
+    pin_action = "unchanged"
+    if raw_pin:
+        target.set_pin(raw_pin)
+        update_fields.append("pin_hash")
+        pin_action = "set"
+    elif clear_pin and target.has_pin:
+        target.clear_pin()
+        update_fields.append("pin_hash")
+        pin_action = "cleared"
+
+    if not update_fields:
+        return target, False
+
+    target.full_clean()
+    update_fields.append("updated_at")
+    try:
+        with transaction.atomic():
+            target.save(update_fields=update_fields)
+    except IntegrityError as exc:
+        cause = exc.__cause__
+        if (
+            isinstance(cause, UniqueViolation)
+            and cause.diag.table_name == User._meta.db_table
+            and cause.diag.constraint_name == USERNAME_UNIQUE_CONSTRAINT
+        ):
+            raise ValidationError("Ya existe un usuario con ese nombre.", code="unique") from exc
+        raise
+
+    if role_changed:
+        _assign_role_group(target, target.role)
+        transaction.on_commit(
+            partial(
+                audit_logger.info,
+                "user_role_changed actor=%s target=%s old_role=%s new_role=%s",
+                actor.username,
+                target.username,
+                old_role,
+                target.role,
+            )
+        )
+
+    if changed_fields or password_changed or pin_action != "unchanged":
+        transaction.on_commit(
+            partial(
+                audit_logger.info,
+                "user_updated actor=%s target=%s role=%s fields=%s password_changed=%s pin_action=%s",
+                actor.username,
+                target.username,
+                target.role,
+                ",".join(changed_fields) or "none",
+                password_changed,
+                pin_action,
+            )
+        )
+    return target, password_changed
+
+
+@transaction.atomic
+def reactivate_managed_user(*, actor: User, target_id: int) -> User:
+    _require_user_manager(actor)
+
+    target = User.objects.select_for_update().get(pk=target_id)
+    if target.pk == actor.pk:
+        raise ValidationError("No puedes reactivar tu propia cuenta.")
+
+    if target.is_admin_role:
+        require_user_role_manager(actor, action="reactivate_admin")
+
+    if not target.is_active:
+        target.is_active = True
+        target.save(update_fields=["is_active", "updated_at"])
+        transaction.on_commit(
+            partial(
+                audit_logger.info,
+                "user_reactivated actor=%s target=%s role=%s",
                 actor.username,
                 target.username,
                 target.role,

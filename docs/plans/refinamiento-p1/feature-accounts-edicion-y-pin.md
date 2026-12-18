@@ -16,9 +16,10 @@ Actualmente en `/accounts/users/`:
 
 ## 2. Alcance funcional
 
-### 2.1 Edición de perfil, contraseña y PIN (`apps/accounts`)
-Agregar vista operativa `GET/POST /accounts/users/<int:user_id>/edit/` (y servicio transaccional en `apps/accounts/services.py`):
+### 2.1 Edición de perfil, rol, contraseña y PIN (`apps/accounts`)
+Agregar vista operativa `GET/POST /accounts/users/<int:user_id>/edit/` (y servicio transaccional en `apps/accounts/services.py`), consolidando el cambio de rol dentro de esta misma pantalla y retirando el botón/ruta redundante `Cambiar rol` (`/accounts/users/<id>/role/`):
 - **Datos editables:** `username`, `first_name`, `last_name`, `email`.
+- **Rol (solo `Administrador` sobre otras cuentas no superusuario):** campo `role` integrado dentro de la vista de edición cuando el actor cuenta con `assign_admin_role`, no edita su propia cuenta ni a un `superuser`. Reemplaza los permisos del grupo de rol anterior sin tocar grupos independientes y audita `user_role_changed`. Cualquier intento forzado por un `Gerente` de alterar `role` en POST responde `403` con `admin_privilege_escalation_blocked`.
 - **Contraseña (opcional en edición):** campos `new_password` y `confirm_password`. Si se dejan vacíos, la contraseña actual no cambia; si se llenan, deben coincidir y pasar `validate_password(password, user=target)`.
 - **PIN operativo (opcional en edición):**
   - Campo `raw_pin` (4 a 6 dígitos numéricos, `PasswordInput(render_value=False)`): si se llena, actualiza `target.set_pin(raw_pin)`.

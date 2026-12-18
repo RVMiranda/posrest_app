@@ -84,6 +84,15 @@
 .workspace-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .workspace-status p, #workspace-error { margin: 0 0 .75rem; padding: .5rem .75rem; border-radius: .45rem; background: var(--workspace-tint); }
 #workspace-error { color: #84231b; background: #feeae5; }
+.workspace-pin-notice {
+  margin: 0 0 .85rem;
+  padding: .6rem .85rem;
+  border: 1px solid #e6cb8e;
+  border-radius: .45rem;
+  color: #66440c;
+  background: #f9eccf;
+}
+.workspace-pin-notice a { color: #472e05; font-weight: 650; }
 #workspace[aria-busy="true"] button { cursor: progress; }
 .workspace-layout { display: grid; grid-template-columns: minmax(0, 1fr) clamp(320px, 25vw, 360px); align-items: start; gap: clamp(.75rem, 1.5vw, 1.25rem); }
 .workspace-layout > * { min-width: 0; }

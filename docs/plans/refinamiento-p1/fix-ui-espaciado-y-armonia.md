@@ -31,7 +31,7 @@ Establecer una estructura limpia en 4 bloques en orden natural de cascada:
 4. **Área de Servicio (`.workspace-page`):** ubicada al final de la hoja para que sus overrides siempre ganen limpiamente sin hacks de especificidad.
 
 ### 2.2 Ajustes por pantalla
-- **`accounts/user_list.html` y `accounts/user_edit.html`:** envolver los controles de `Acciones` (`Editar`, `Cambiar rol`, `Dar de baja` / `Reactivar`) en `<div class="table-actions">` con separación horizontal/vertical uniforme; dar respiro entre la tabla y el formulario `Nuevo usuario`.
+- **`accounts/user_list.html` y `accounts/user_edit.html`:** envolver los controles de `Acciones` (`Editar`, `Dar de baja` / `Reactivar`, con el cambio de rol consolidado dentro de `Editar`) en `<div class="table-actions">` con separación horizontal/vertical uniforme; dar respiro entre la tabla y el formulario `Nuevo usuario`.
 - **`orders/payment_panel.html` y `orders/payment_preview.html`:**
   - Garantizar que `Pendiente de cobro` y su importe queden siempre en una sola fila alineada (`grid-template-columns: minmax(0, 1fr) auto`), con padding y fondo suave equilibrado.
   - Botón primario `Cobrar importe` a ancho completo (`display: flex; width: 100%`) con margen inferior explícito (`var(--space-3)`) antes de `Dividir cuenta`.

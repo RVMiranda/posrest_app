@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Editar usuario — POSRest{% endblock %}
+
+{% block content %}
+<section class="card card-narrow">
+  <h1>Editar usuario {{ target.username }}</h1>
+  <p>
+    Rol: <strong>{{ target.get_role_display }}</strong> ·
+    PIN: <strong>{% if target.has_pin %}Configurado{% else %}Sin PIN{% endif %}</strong> ·
+    Estado: <strong>{% if target.is_active %}Activo{% else %}Baja{% endif %}</strong>
+  </p>
+  <form method="post" novalidate>
+    {% csrf_token %}
+    {{ form.as_p }}
+    <div class="actions">
+      <button type="submit" class="btn btn-primary">Guardar cambios</button>
+      <a class="btn btn-secondary" href="{% url 'accounts:user_list' %}">Volver a usuarios</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

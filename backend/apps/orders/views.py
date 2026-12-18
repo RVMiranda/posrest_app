@@ -10,6 +10,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
+from apps.accounts.services import can_manage_users
 from apps.tables.models import Table
 
 from .forms import (
@@ -51,6 +52,8 @@ def _board_context(request):
         "rows": list(board_rows(request.user)),
         "can_open": can_operate(request.user, "create_order"),
         "can_review_payments": can_operate(request.user, "void_settled_payment"),
+        "missing_pin": not request.user.has_pin,
+        "can_configure_own_pin": can_manage_users(request.user),
     }
 
 
