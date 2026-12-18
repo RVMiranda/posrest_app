@@ -37,6 +37,9 @@ class PosRestLoginView(LoginView):
 
     def get_success_url(self):
         if self.request.user.role == User.Role.WAITER:
+            redirect_to = self.get_redirect_url()
+            if redirect_to and redirect_to != reverse("accounts:dashboard"):
+                return redirect_to
             return reverse("orders:board")
         return super().get_success_url()
 

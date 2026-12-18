@@ -8,6 +8,12 @@
   <p>Orden {{ order.pk }} · Mesa {{ order.table.code }}</p>
   {% if payment %}<p>Subpago {{ payment.pk }}</p>{% endif %}
   {% if explanation %}<p>{{ explanation }}</p>{% endif %}
+  {% if no_available_items %}
+  <p role="status">Todas las unidades ya están asignadas a otros subpagos. Usa cobro o apartado por importe.</p>
+  <div class="actions">
+    <a class="btn btn-secondary" href="{% url 'orders:detail' order.pk %}">Volver a la orden</a>
+  </div>
+  {% else %}
   <form method="post">
     {% csrf_token %}
     {% include "orders/payment_preview.html" %}
@@ -17,5 +23,6 @@
       <a class="btn btn-secondary" href="{% url 'orders:detail' order.pk %}">Volver a la orden</a>
     </div>
   </form>
+  {% endif %}
 </section>
 {% endblock %}

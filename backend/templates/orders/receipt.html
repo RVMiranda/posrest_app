@@ -40,6 +40,10 @@
       {% for label, amount in methods %}
       <div><dt>{{ label }}</dt><dd>${{ amount|floatformat:"2u" }}</dd></div>
       {% endfor %}
+      {% if tendered_amount is not None %}
+      <div><dt>Efectivo recibido</dt><dd>${{ tendered_amount|floatformat:"2u" }}</dd></div>
+      <div><dt>Cambio</dt><dd>${{ change_amount|floatformat:"2u" }}</dd></div>
+      {% endif %}
     </dl>
     <p class="ticket-thanks">Gracias por su visita</p>
   </article>

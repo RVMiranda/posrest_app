@@ -38,6 +38,7 @@
   <div id="workspace-status" class="workspace-status">
     {% for message in messages %}<p>{{ message }}</p>{% endfor %}
   </div>
+  <div id="workspace-alert" class="workspace-alert" role="alert" hidden></div>
   {% if workspace_error %}<p id="workspace-error" role="alert" tabindex="-1">{{ workspace_error }}</p>{% endif %}
   <div class="workspace-layout">
     <section id="workspace-catalog" aria-labelledby="workspace-catalog-title">

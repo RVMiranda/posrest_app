@@ -204,7 +204,8 @@ AUDIT_ACTIONS = {
     ),
     "payment_settled": AuditAction(
         label="Liquidación de subpago", entity_type="payment", previous_states=frozenset({None, "pending"}),
-        new_states=frozenset({"settled"}), metadata_types={"amount": str, "method": str, "split_mode": str},
+        new_states=frozenset({"settled"}),
+        metadata_types={"amount": str, "method": str, "split_mode": str, "tendered_amount": str, "change_amount": str},
     ),
     "payment_cancelled": AuditAction(
         label="Cancelación de subpago", entity_type="payment", previous_states=frozenset({"pending", "settled"}),
