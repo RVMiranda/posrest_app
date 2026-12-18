@@ -37,14 +37,24 @@
       live("");
     }, 5000);
   }
+  function showAlert(text) {
+    const alertBox = document.getElementById("workspace-alert");
+    if (!alertBox) return;
+    const message = document.createElement("span");
+    message.textContent = text;
+    const dismiss = document.createElement("button");
+    dismiss.type = "button";
+    dismiss.className = "btn btn-secondary";
+    dismiss.textContent = "Cerrar aviso";
+    dismiss.addEventListener("click", () => {
+      alertBox.replaceChildren();
+      alertBox.hidden = true;
+    });
+    alertBox.replaceChildren(message, dismiss);
+    alertBox.hidden = false;
+  }
   const announce = (text) => {
-    const status = document.getElementById("workspace-status");
-    if (status) {
-      const line = document.createElement("p");
-      line.textContent = text;
-      status.replaceChildren(line);
-      showStatus();
-    }
+    showAlert(text);
   };
 
   function updateEmission(area) {
@@ -230,6 +240,11 @@
     const area = root();
     if (!area || detail.elt?.id !== "workspace") return;
     const operation = pending;
+    const alertBox = area.querySelector("#workspace-alert");
+    if (alertBox) {
+      alertBox.replaceChildren();
+      alertBox.hidden = true;
+    }
     reconcile(area);
     showStatus();
     if (!operation) return;

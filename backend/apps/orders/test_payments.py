@@ -23,6 +23,7 @@ from .models import (
     OperatorPinAttempt,
     OrderPayment,
     OrderStatus,
+    PaymentMethod,
     PaymentRecordStatus,
     PaymentStatus,
 )
@@ -327,7 +328,7 @@ class PaymentWebTests(TestCase):
         self.assertContains(self.client.get(direct), 'value="50.20"')
         for action in ("items", "amount", "equal", "direct-items"):
             url = reverse("orders:payment_action", args=[self.order.pk, action])
-            self.assertContains(self.client.get(url), "Disponible para cobrar o reservar")
+            self.assertContains(self.client.get(url), "Disponible para cobrar o apartar")
         result = self.client.post(direct, {"idempotency_key": uuid4(), "amount": "50.20", "method": "cash", "raw_pin": PIN}, follow=True)
         self.assertContains(result, "Imprimir ticket de cuenta")
         self.assertContains(result, "Libre")
@@ -417,6 +418,134 @@ class PaymentWebTests(TestCase):
             settle_payment(actor=self.waiter, order_id=self.order.pk, payment_id=payment.pk, method="cash", raw_pin=PIN)
             url = reverse("orders:payment_receipt", args=[self.order.pk, payment.pk])
             self.assertContains(self.client.get(url), expected)
+
+    def test_items_payment_form_tracks_remaining_units_and_hides_fully_assigned_items(self):
+        self.client.force_login(self.waiter)
+        direct_items_url = reverse("orders:payment_action", args=[self.order.pk, "direct-items"])
+        reserve_items_url = reverse("orders:payment_action", args=[self.order.pk, "items"])
+
+        # Initially 2 units available.
+        initial = self.client.get(direct_items_url)
+        self.assertContains(initial, "2 disponibles")
+        self.assertContains(initial, 'max="2"')
+
+        # Pay 1 of 2 units.
+        record_direct_payment(
+            actor=self.waiter, order_id=self.order.pk, idempotency_key=uuid4(),
+            method="cash", raw_pin=PIN, item_quantities={self.item.pk: 1},
+        )
+        after_one = self.client.get(direct_items_url)
+        self.assertContains(after_one, "1 de 2 disponible")
+        self.assertContains(after_one, 'max="1"')
+        # Submitting 2 units is rejected by form validation.
+        over = self.client.post(
+            direct_items_url,
+            {"idempotency_key": uuid4(), f"item_{self.item.pk}": "2", "method": "cash", "raw_pin": PIN},
+        )
+        self.assertEqual(over.status_code, 200)
+        self.assertContains(over, "menor o igual a 1")
+
+        # Apartar the remaining 1 unit leaves 0 units available.
+        prepare_payment(
+            actor=self.waiter, order_id=self.order.pk, idempotency_key=uuid4(),
+            item_quantities={self.item.pk: 1},
+        )
+        exhausted = self.client.get(reserve_items_url)
+        self.assertNotContains(exhausted, f'name="item_{self.item.pk}"')
+        self.assertContains(exhausted, "Todas las unidades ya están asignadas a otros subpagos.")
+
+    def test_cash_tendered_and_change_persist_audit_print_and_enforce_constraints(self):
+        self.client.force_login(self.waiter)
+        direct_url = reverse("orders:payment_action", args=[self.order.pk, "direct"])
+        # Insufficient cash rejected at form/service level.
+        short = self.client.post(
+            direct_url,
+            {
+                "idempotency_key": uuid4(),
+                "amount": "25.10",
+                "method": "cash",
+                "tendered_amount": "20.00",
+                "raw_pin": PIN,
+            },
+        )
+        self.assertEqual(short.status_code, 200)
+        self.assertContains(short, "El efectivo recibido no alcanza para cubrir el importe.")
+
+        # Tendered amount rejected for card.
+        non_cash = self.client.post(
+            direct_url,
+            {
+                "idempotency_key": uuid4(),
+                "amount": "25.10",
+                "method": "card",
+                "tendered_amount": "50.00",
+                "raw_pin": PIN,
+            },
+        )
+        self.assertEqual(non_cash.status_code, 200)
+        self.assertContains(non_cash, "El efectivo recibido solo aplica para pagos en efectivo.")
+
+        # Valid direct cash payment stores tendered & change, audits them, and prints on receipt.
+        key = uuid4()
+        p1 = record_direct_payment(
+            actor=self.waiter, order_id=self.order.pk, idempotency_key=key,
+            method="cash", raw_pin=PIN, amount=Decimal("25.10"), tendered_amount=Decimal("50.00"),
+        )
+        self.assertEqual(p1.tendered_amount, Decimal("50.00"))
+        self.assertEqual(p1.change_amount, Decimal("24.90"))
+        event = AuditEvent.objects.filter(action="payment_settled", entity_id=p1.pk).get()
+        self.assertEqual(event.metadata["tendered_amount"], "50.00")
+        self.assertEqual(event.metadata["change_amount"], "24.90")
+
+        # Replaying same idempotency_key with different tendered_amount raises conflict.
+        with self.assertRaises(ValidationError) as ctx:
+            record_direct_payment(
+                actor=self.waiter, order_id=self.order.pk, idempotency_key=key,
+                method="cash", raw_pin=PIN, amount=Decimal("25.10"), tendered_amount=Decimal("60.00"),
+            )
+        self.assertEqual(ctx.exception.code, "conflict")
+
+        part_receipt = self.client.get(reverse("orders:payment_receipt", args=[self.order.pk, p1.pk]))
+        self.assertContains(part_receipt, "Efectivo recibido")
+        self.assertContains(part_receipt, "$50.00")
+        self.assertContains(part_receipt, "Cambio")
+        self.assertContains(part_receipt, "$24.90")
+
+        # Settle remaining half as apartado in cash with tendered_amount.
+        pending = prepare_payment(
+            actor=self.waiter, order_id=self.order.pk, idempotency_key=uuid4(), amount=Decimal("25.10"),
+        )[0]
+        p2 = settle_payment(
+            actor=self.waiter, order_id=self.order.pk, payment_id=pending.pk,
+            method="cash", raw_pin=PIN, tendered_amount=Decimal("30.00"),
+        )
+        self.assertEqual(p2.change_amount, Decimal("4.90"))
+
+        # Full account receipt sums cash tendered ($80.00) and change ($29.80).
+        full_receipt = self.client.get(reverse("orders:account_receipt", args=[self.order.pk]))
+        self.assertContains(full_receipt, "Efectivo recibido")
+        self.assertContains(full_receipt, "$80.00")
+        self.assertContains(full_receipt, "Cambio")
+        self.assertContains(full_receipt, "$29.80")
+
+        # PostgreSQL CheckConstraint blocks inconsistent cash change math directly in DB.
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            OrderPayment.objects.filter(pk=p1.pk).update(change_amount=Decimal("1.00"))
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            OrderPayment.objects.filter(pk=p1.pk).update(method=PaymentMethod.CARD)
+
+    def test_reason_appears_before_pin_and_apartar_labels_are_shown(self):
+        self.client.force_login(self.waiter)
+        cancel_html = self.client.get(reverse("orders:payment_action", args=[self.order.pk, "cancel"])).content.decode()
+        self.assertLess(cancel_html.index('name="reason_code"'), cancel_html.index('name="raw_pin"'))
+
+        direct_html = self.client.get(reverse("orders:payment_action", args=[self.order.pk, "direct"])).content.decode()
+        self.assertLess(direct_html.index('name="method"'), direct_html.index('name="tendered_amount"'))
+        self.assertLess(direct_html.index('name="tendered_amount"'), direct_html.index('name="raw_pin"'))
+
+        detail = self.client.get(reverse("orders:detail", args=[self.order.pk]))
+        self.assertContains(detail, "Apartar por importe")
+        self.assertContains(detail, "Apartar por productos")
 
     def test_kitchen_paper_is_shared_without_other_ticket_lines_or_prices(self):
         self.client.force_login(self.waiter)

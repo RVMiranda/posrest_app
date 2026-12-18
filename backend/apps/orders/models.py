@@ -282,6 +282,8 @@ class OrderPayment(models.Model):
     split_mode = models.CharField("división", max_length=8, choices=SplitMode)
     status = models.CharField("estado", max_length=8, choices=PaymentRecordStatus)
     method = models.CharField("medio", max_length=10, choices=PaymentMethod, blank=True, default="")
+    tendered_amount = models.DecimalField("efectivo recibido", max_digits=16, decimal_places=2, null=True, blank=True)
+    change_amount = models.DecimalField("cambio", max_digits=16, decimal_places=2, null=True, blank=True)
     idempotency_key = models.UUIDField()
     part_number = models.PositiveIntegerField(default=1)
     intent = models.JSONField()
@@ -314,6 +316,21 @@ class OrderPayment(models.Model):
                     | models.Q(status__in=[PaymentRecordStatus.PENDING, PaymentRecordStatus.SETTLED], cancelled_at__isnull=True, cancelled_by__isnull=True, cancellation_reason_code="")
                 ),
                 name="orders_payment_cancellation_fields",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(tendered_amount__isnull=True, change_amount__isnull=True)
+                    | models.Q(
+                        method=PaymentMethod.CASH,
+                        settled_at__isnull=False,
+                        tendered_amount__isnull=False,
+                        change_amount__isnull=False,
+                        tendered_amount__gte=models.F("amount"),
+                        tendered_amount__lte=MAX_ORDER_TOTAL,
+                        change_amount=models.F("tendered_amount") - models.F("amount"),
+                    )
+                ),
+                name="orders_payment_cash_tendered_fields",
             ),
         ]
 

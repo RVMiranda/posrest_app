@@ -44,6 +44,19 @@ def payment_balance(order):
     }
 
 
+def remaining_item_quantities(order) -> dict[int, int]:
+    allocated = dict(
+        OrderPaymentItem.objects.filter(
+            payment__order=order,
+            payment__status__in=[PaymentRecordStatus.PENDING, PaymentRecordStatus.SETTLED],
+        ).order_by().values("order_item_id").annotate(units=Sum("quantity")).values_list("order_item_id", "units")
+    )
+    return {
+        item.pk: max(item.quantity - allocated.get(item.pk, 0), 0)
+        for item in order.items.exclude(status=ItemStatus.CANCELLED)
+    }
+
+
 def can_print_paid_account(order, balance):
     return (
         order.payment_status == PaymentStatus.PAID and order.paid_at is not None
@@ -132,6 +145,27 @@ def _method(method):
         raise ValidationError({"method": "Selecciona un medio de pago válido."})
 
 
+def _normalize_tendered(method, tendered_amount):
+    if tendered_amount is None:
+        return None
+    if method != PaymentMethod.CASH:
+        raise ValidationError({"tendered_amount": "El efectivo recibido solo aplica para pagos en efectivo."})
+    if not isinstance(tendered_amount, Decimal) or not tendered_amount.is_finite() or not 0 < tendered_amount <= MAX_ORDER_TOTAL:
+        raise ValidationError({"tendered_amount": "Introduce un monto recibido válido."})
+    if tendered_amount.as_tuple().exponent < -2:
+        raise ValidationError({"tendered_amount": "Usa como máximo dos decimales en el efectivo recibido."})
+    return tendered_amount.quantize(CENT)
+
+
+def _cash_tendered(method, amount, tendered_amount):
+    tendered = _normalize_tendered(method, tendered_amount)
+    if tendered is None:
+        return None, None
+    if tendered < amount:
+        raise ValidationError({"tendered_amount": "El efectivo recibido no alcanza para cubrir el importe."})
+    return tendered, (tendered - amount).quantize(CENT)
+
+
 def _allocation_intent(item_quantities):
     if not item_quantities or any(
         type(pk) is not int or not 1 <= pk <= 2**63 - 1 or type(qty) is not int or qty < 1
@@ -174,9 +208,15 @@ def _allocated_items(order, selection):
 
 
 def _audit_settlement(actor, order, payment, now, previous):
-    _audit(actor, order, payment, "payment_settled", now, previous, PaymentRecordStatus.SETTLED, {
-        "amount": f"{payment.amount:.2f}", "split_mode": str(payment.split_mode), "method": str(payment.method),
-    })
+    metadata = {
+        "amount": f"{payment.amount:.2f}",
+        "split_mode": str(payment.split_mode),
+        "method": str(payment.method),
+    }
+    if payment.tendered_amount is not None and payment.change_amount is not None:
+        metadata["tendered_amount"] = f"{payment.tendered_amount:.2f}"
+        metadata["change_amount"] = f"{payment.change_amount:.2f}"
+    _audit(actor, order, payment, "payment_settled", now, previous, PaymentRecordStatus.SETTLED, metadata)
 
 
 def _refresh_payment_status(actor, order, now):
@@ -211,13 +251,17 @@ def _refresh_payment_status(actor, order, now):
 
 @transaction.atomic
 def _create_payments(
-    *, actor, order_id, idempotency_key, amount=None, item_quantities=None, parts=None, method="", expected_updated_at=None,
+    *, actor, order_id, idempotency_key, amount=None, item_quantities=None, parts=None, method="",
+    expected_updated_at=None, tendered_amount=None,
 ):
     order = _lock_order(actor, order_id, "record_payment")
     if sum(value is not None for value in (amount, item_quantities, parts)) != 1:
         raise ValidationError("Selecciona una sola modalidad de división.")
     mode = str(SplitMode.ITEMS if item_quantities is not None else SplitMode.AMOUNT)
     intent = {"mode": mode, "method": method}
+    normalized_tendered = _normalize_tendered(method, tendered_amount)
+    if normalized_tendered is not None:
+        intent["tendered_amount"] = str(normalized_tendered)
     if item_quantities is not None:
         intent["items"] = _allocation_intent(item_quantities)
     elif parts is not None:
@@ -253,8 +297,10 @@ def _create_payments(
     state = PaymentRecordStatus.SETTLED if method else PaymentRecordStatus.PENDING
     payments = []
     for part, value in enumerate(amounts, start=1):
+        tendered, change = _cash_tendered(method, value, normalized_tendered)
         payment = OrderPayment.objects.create(
             order=order, amount=value, split_mode=mode, status=state, method=method,
+            tendered_amount=tendered, change_amount=change,
             idempotency_key=idempotency_key, part_number=part, intent=intent,
             created_by=actor, created_at=now, updated_at=now,
             settled_at=now if method else None, settled_by=actor if method else None,
@@ -282,36 +328,45 @@ def prepare_payment(*, actor, order_id, idempotency_key, amount=None, item_quant
 
 
 @sensitive_variables()
-def record_direct_payment(*, actor, order_id, idempotency_key, method, raw_pin, amount=None, item_quantities=None):
+def record_direct_payment(*, actor, order_id, idempotency_key, method, raw_pin, amount=None, item_quantities=None, tendered_amount=None):
     _authorize_pin(actor, order_id, "record_payment", raw_pin)
     _method(method)
     return _create_payments(actor=actor, order_id=order_id, idempotency_key=idempotency_key,
-                            method=method, amount=amount, item_quantities=item_quantities)[0]
+                            method=method, amount=amount, item_quantities=item_quantities,
+                            tendered_amount=tendered_amount)[0]
 
 
 @sensitive_variables()
-def settle_payment(*, actor, order_id, payment_id, method, raw_pin):
+def settle_payment(*, actor, order_id, payment_id, method, raw_pin, tendered_amount=None):
     _authorize_pin(actor, order_id, "record_payment", raw_pin)
     _method(method)
+    normalized_tendered = _normalize_tendered(method, tendered_amount)
     with transaction.atomic():
         order = _lock_order(actor, order_id, "record_payment")
         payment = order.payments.select_for_update().get(pk=payment_id)
         if payment.settled_at is not None:
             if payment.method != method:
                 raise _conflict("El subpago ya se liquidó con otro medio.")
+            if normalized_tendered is not None and payment.tendered_amount != normalized_tendered:
+                raise _conflict("El subpago ya se liquidó con otro monto recibido.")
             return payment
         if payment.status != PaymentRecordStatus.PENDING:
             raise _conflict("El subpago ya no está pendiente.")
         _current_for_payment(order)
         _issued_items(order)
         if payment_balance(order)["available"] < 0:
-            raise _conflict("Las reservas superan el total de la orden.")
+            raise _conflict("Los apartados superan el total de la orden.")
+        tendered, change = _cash_tendered(method, payment.amount, normalized_tendered)
         now = timezone.now()
         payment.status = PaymentRecordStatus.SETTLED
         payment.method = method
+        payment.tendered_amount = tendered
+        payment.change_amount = change
         payment.settled_by = actor
         payment.settled_at = payment.updated_at = now
-        payment.save(update_fields=["status", "method", "settled_by", "settled_at", "updated_at"])
+        payment.save(
+            update_fields=["status", "method", "tendered_amount", "change_amount", "settled_by", "settled_at", "updated_at"]
+        )
         _audit_settlement(actor, order, payment, now, PaymentRecordStatus.PENDING)
         _refresh_payment_status(actor, order, now)
         return payment

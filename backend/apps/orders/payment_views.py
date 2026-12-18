@@ -50,21 +50,21 @@ from .workspace import render_workspace, return_to_order, workspace_tab, workspa
 ORDER_ACTIONS = {
     "reopen": ("Reabrir orden", "reopen_order", ReopenForm, reopen_order),
     "cancel": ("Cancelar orden", "cancel_order", ReasonPinForm, cancel_order),
-    "amount": ("Reservar por importe", "record_payment", AmountForm, prepare_payment),
-    "items": ("Reservar por productos", "record_payment", ItemsPaymentForm, prepare_payment),
+    "amount": ("Apartar por importe", "record_payment", AmountForm, prepare_payment),
+    "items": ("Apartar por productos", "record_payment", ItemsPaymentForm, prepare_payment),
     "equal": ("Dividir en partes iguales", "record_payment", EqualSplitForm, prepare_payment),
     "direct": ("Cobrar importe", "record_payment", DirectPaymentForm, record_direct_payment),
     "direct-items": ("Cobrar productos", "record_payment", DirectItemsPaymentForm, record_direct_payment),
 }
 PAYMENT_ACTIONS = {
     "settle": ("Liquidar subpago", "record_payment", SettleForm, settle_payment, {}),
-    "cancel-pending": ("Cancelar reserva", "cancel_pending_payment", ReasonPinForm, cancel_payment, {"settled": False}),
+    "cancel-pending": ("Cancelar apartado", "cancel_pending_payment", ReasonPinForm, cancel_payment, {"settled": False}),
     "void": ("Anular pago liquidado", "void_settled_payment", ReasonPinForm, cancel_payment, {"settled": True}),
 }
 EXPLANATIONS = {
     "cancel": "La mesa quedará libre. Se conservarán las entradas y comandas, y se cancelarán los subpagos pendientes.",
     "void": "El pago original quedará registrado y su importe pasará a conciliación. Esta acción no devuelve dinero.",
-    "cancel-pending": "El importe y las unidades reservadas quedarán disponibles para otro subpago.",
+    "cancel-pending": "El importe y las unidades apartadas quedarán disponibles para otro subpago.",
 }
 
 
@@ -76,6 +76,8 @@ def receipt_view(request, order_id, payment_id=None):
     balance = payment_balance(order)
     by_method = defaultdict(Decimal)
     payment = None
+    tendered_amount = None
+    change_amount = None
     if payment_id is None:
         if not can_print_paid_account(order, balance):
             raise Http404("La cuenta no está liquidada.")
@@ -83,8 +85,20 @@ def receipt_view(request, order_id, payment_id=None):
             (item.quantity, item.product_name_snapshot, item.subtotal)
             for item in order.items.exclude(status=ItemStatus.CANCELLED)
         ]
-        for method, amount in order.payments.filter(status=PaymentRecordStatus.SETTLED).values_list("method", "amount"):
+        cash_tendered_total = Decimal(0)
+        cash_change_total = Decimal(0)
+        has_cash_tendered = False
+        for method, amount, tendered, change in order.payments.filter(
+            status=PaymentRecordStatus.SETTLED,
+        ).values_list("method", "amount", "tendered_amount", "change_amount"):
             by_method[method] += amount
+            if method == PaymentMethod.CASH and tendered is not None and change is not None:
+                cash_tendered_total += tendered
+                cash_change_total += change
+                has_cash_tendered = True
+        if has_cash_tendered:
+            tendered_amount = cash_tendered_total
+            change_amount = cash_change_total
         total = balance["total"]
         if sum(by_method.values()) != total or sum(amount for _, _, amount in entries) != total:
             raise Http404("La cuenta no está liquidada.")
@@ -101,6 +115,9 @@ def receipt_view(request, order_id, payment_id=None):
         if payment.split_mode == SplitMode.ITEMS and sum(amount for _, _, amount in entries) != total:
             raise Http404("No se puede comprobar el desglose del subpago.")
         by_method[payment.method] = total
+        if payment.method == PaymentMethod.CASH and payment.tendered_amount is not None and payment.change_amount is not None:
+            tendered_amount = payment.tendered_amount
+            change_amount = payment.change_amount
 
     tab = workspace_tab(request)
     filters = {key: request.GET[key] for key in ("category", "q") if tab == "products" and request.GET.get(key)}
@@ -112,6 +129,8 @@ def receipt_view(request, order_id, payment_id=None):
         "order": order, "payment": payment, "entries": entries, "total": total,
         "paid_at": payment.settled_at if payment else order.paid_at,
         "methods": [(label, by_method[value]) for value, label in PaymentMethod.choices if value in by_method],
+        "tendered_amount": tendered_amount,
+        "change_amount": change_amount,
         "width": "58" if request.GET.get("width") == "58" else "80",
         "paper_query": "&" + urlencode({"workspace": tab, **filters}) if tab else "",
         "back_url": back_url,
@@ -165,9 +184,11 @@ def payment_action_view(request, order_id, action, payment_id=None):
     if action == "direct":
         form_args["initial"] = {"amount": max(balance["available"], Decimal(0))}
     form = form_class(request.POST if request.method == "POST" else None, **form_args)
-    form.order_fields(["amount", "method", "raw_pin"] if not isinstance(form, ItemsPaymentForm) else [
-        *[name for name in form.fields if name.startswith("item_")], "method", "raw_pin",
-    ])
+    form.order_fields(
+        ["amount", "parts", "reason_code", "method", "tendered_amount", "raw_pin"]
+        if not isinstance(form, ItemsPaymentForm)
+        else [*[name for name in form.fields if name.startswith("item_")], "method", "tendered_amount", "raw_pin"]
+    )
     status = 200
     if form.is_valid():
         fields.update(form.payment_fields() if isinstance(form, ItemsPaymentForm) else form.cleaned_data)
@@ -190,6 +211,7 @@ def payment_action_view(request, order_id, action, payment_id=None):
         "explanation": EXPLANATIONS.get(action, ""),
         "payment_balance": payment_balance(order) if form.is_bound else balance,
         "show_amount_preview": action in {"amount", "items", "equal", "direct", "direct-items"},
+        "no_available_items": isinstance(form, ItemsPaymentForm) and not form.has_available_items,
     }
     if workspace_tab(request):
         return render_workspace(request, order=order, action=context, status=status)

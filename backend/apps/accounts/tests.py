@@ -396,6 +396,13 @@ class AccountsViewsAndAdminAccessTests(TestCase):
         logout_response = self.client.post(reverse("accounts:logout"))
         self.assertRedirects(logout_response, reverse("accounts:login"))
 
+        deep_link = reverse("orders:board") + "?tab=products"
+        deep_response = self.client.post(
+            reverse("accounts:login"),
+            data={"username": self.waiter.username, "password": self.password, "next": deep_link},
+        )
+        self.assertRedirects(deep_response, deep_link)
+
     def test_admin_can_edit_own_profile_pin_and_password_keeping_session(self):
         self.client.force_login(self.admin)
         edit_url = reverse("accounts:user_edit", args=[self.admin.pk])

@@ -8,7 +8,7 @@
     <div class="payment-balance"><dt>Pendiente de cobro</dt><dd>${{ balance.outstanding|floatformat:2 }}</dd></div>
     {% if balance.paid %}<div><dt>Cobrado</dt><dd>${{ balance.paid|floatformat:2 }}</dd></div>{% endif %}
     {% if balance.reserved %}
-    <div><dt>Reservado</dt><dd>${{ balance.reserved|floatformat:2 }}</dd></div>
+    <div><dt>Apartado</dt><dd>${{ balance.reserved|floatformat:2 }}</dd></div>
     {% if not balance.reconciliation %}<div><dt>Disponible para repartir</dt><dd>${{ balance.available|floatformat:2 }}</dd></div>{% endif %}
     {% endif %}
     {% if balance.reconciliation %}
@@ -24,8 +24,8 @@
     <div class="payment-option-grid">
       <a class="btn btn-secondary" href="{% url 'orders:payment_action' order.pk 'direct-items' %}{{ workspace_suffix }}">Cobrar productos</a>
       <a class="btn btn-secondary" href="{% url 'orders:payment_action' order.pk 'equal' %}{{ workspace_suffix }}">Partes iguales</a>
-      <a class="btn btn-secondary" href="{% url 'orders:payment_action' order.pk 'amount' %}{{ workspace_suffix }}">Reservar por importe</a>
-      <a class="btn btn-secondary" href="{% url 'orders:payment_action' order.pk 'items' %}{{ workspace_suffix }}">Reservar por productos</a>
+      <a class="btn btn-secondary" href="{% url 'orders:payment_action' order.pk 'amount' %}{{ workspace_suffix }}">Apartar por importe</a>
+      <a class="btn btn-secondary" href="{% url 'orders:payment_action' order.pk 'items' %}{{ workspace_suffix }}">Apartar por productos</a>
     </div>
   </details>
   {% endif %}
@@ -46,7 +46,7 @@
         <td>
         {% if payment.status == "pending" %}
           {% if can_pay %}<a class="btn btn-primary" href="{% url 'orders:subpayment_action' order.pk payment.pk 'settle' %}{{ workspace_suffix }}">Liquidar</a>{% endif %}
-          {% if can_cancel_pending %}<a class="btn btn-secondary" href="{% url 'orders:subpayment_action' order.pk payment.pk 'cancel-pending' %}{{ workspace_suffix }}">Cancelar reserva</a>{% endif %}
+          {% if can_cancel_pending %}<a class="btn btn-secondary" href="{% url 'orders:subpayment_action' order.pk payment.pk 'cancel-pending' %}{{ workspace_suffix }}">Cancelar apartado</a>{% endif %}
         {% elif payment.status == "settled" %}
           {% if payment.amount < balance.total %}
           <a class="btn btn-secondary" href="{% url 'orders:payment_receipt' order.pk payment.pk %}{{ workspace_suffix }}"
