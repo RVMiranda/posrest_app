@@ -4,6 +4,7 @@
 {% block content %}
 <section class="card">
   <h1>Usuarios del sistema</h1>
+  <div class="catalog-table">
   <table>
     <thead>
       <tr>
@@ -25,7 +26,7 @@
         <td>{% if item.has_pin %}Configurado{% else %}Sin PIN{% endif %}</td>
         <td>{% if item.is_active %}Activo{% else %}Baja{% endif %}</td>
         <td>
-          <div class="catalog-actions">
+          <div class="table-actions">
             {% if row.can_edit %}
             <a class="btn btn-secondary" href="{% url 'accounts:user_edit' item.pk %}">Editar</a>
             {% endif %}
@@ -51,6 +52,7 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
 </section>
 
 <section class="card">
@@ -58,7 +60,9 @@
   <form method="post" novalidate>
     {% csrf_token %}
     {{ form.as_p }}
-    <button type="submit" class="btn btn-primary">Crear usuario</button>
+    <div class="actions">
+      <button type="submit" class="btn btn-primary">Crear usuario</button>
+    </div>
   </form>
 </section>
 {% endblock %}

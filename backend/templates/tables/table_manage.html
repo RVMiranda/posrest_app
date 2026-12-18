@@ -52,7 +52,9 @@
   <form method="post" action="{% url 'tables:manage' %}">
     {% csrf_token %}
     {{ form.as_p }}
-    <button class="btn btn-primary" type="submit">Registrar mesa</button>
+    <div class="actions">
+      <button class="btn btn-primary" type="submit">Registrar mesa</button>
+    </div>
   </form>
 </section>
 {% endblock %}

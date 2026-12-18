@@ -67,7 +67,7 @@
     emissionIntents.set(area.dataset.order, { signature, key });
     form.elements.idempotency_key.value = key;
     area.querySelector("#workspace-emit-button").disabled = !selected.length;
-    area.querySelector("[data-emit-count]").textContent = ` (${selected.length})`;
+    area.querySelector("[data-emit-count]").textContent = `(${selected.length})`;
   }
 
   function generateUuid() {

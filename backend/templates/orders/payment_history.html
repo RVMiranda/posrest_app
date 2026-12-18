@@ -2,8 +2,10 @@
 {% block title %}Historial de cobros — POSRest{% endblock %}
 {% block content %}
 <section class="card">
-  <h1>Historial de cobros</h1>
-  <p><a href="{% url 'orders:board' %}">Volver a mesas</a></p>
+  <div class="card-header">
+    <h1>Historial de cobros</h1>
+    <a class="btn btn-secondary" href="{% url 'orders:board' %}">Volver a mesas</a>
+  </div>
   <div class="catalog-table">
     <table aria-label="Órdenes con cobros históricos">
       <thead><tr><th scope="col">Orden</th><th scope="col">Mesa</th><th scope="col">Liquidación original</th><th scope="col">Estado</th></tr></thead>
