@@ -10,6 +10,16 @@ from django.db.models import Q
 PIN_REGEX = re.compile(r"^\d{4,6}$")
 
 
+class OperatorPinAttempt(models.Model):
+    actor = models.OneToOneField("accounts.User", models.CASCADE, primary_key=True)
+    failures = models.PositiveSmallIntegerField(default=0)
+    window_started_at = models.DateTimeField()
+
+    class Meta:
+        db_table = "orders_operatorpinattempt"
+        default_permissions = ()
+
+
 class UserManager(DjangoUserManager):
     def create_user(self, username, email=None, password=None, **extra_fields):
         role = extra_fields.setdefault("role", User.Role.WAITER)

@@ -9,6 +9,7 @@ from django.views.decorators.debug import sensitive_variables
 from psycopg.errors import UniqueViolation
 
 from apps.accounts.models import User
+from apps.accounts.security import verify_operator_pin
 from apps.audit.contracts import ITEM_CANCELLATION_REASONS
 from apps.audit.services import record_audit_event
 from apps.menu.models import Category, Product
@@ -32,7 +33,6 @@ from .models import (
     PrintStatus,
 )
 from .permissions import require_order_permission
-from .security import verify_operator_pin
 
 AUDIT_ENTITY_TYPES = {Order: "order", OrderItem: "order_item", KitchenTicket: "kitchen_ticket", OrderPayment: "payment"}
 

@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} — POSRest{% endblock %}
+{% block content %}
+<section class="card card-narrow">
+  <h1>{{ title }}</h1>
+  {% if item %}<p>{{ item }} · Existencia {{ item.balance.stock_quantity|floatformat:"-3" }} {{ item.get_unit_display }}</p>{% endif %}
+  {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+  {% if form %}
+    <form method="post">
+      {% csrf_token %}
+      {{ form.as_p }}
+      <div class="table-actions">
+        <button class="btn btn-primary" type="submit">Guardar</button>
+        {% if item and form.errors %}<a class="btn btn-secondary" href="{{ request.path }}">Recargar saldo</a>{% endif %}
+      </div>
+    </form>
+  {% endif %}
+  <p><a href="{% url back %}">Volver</a></p>
+</section>
+{% endblock %}

@@ -6,9 +6,7 @@ from django.db import transaction
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 
-from apps.accounts.models import User
-
-from .models import OperatorPinAttempt
+from .models import OperatorPinAttempt, User
 
 logger = logging.getLogger("posrest.audit")
 PIN_ATTEMPT_LIMIT = 5
@@ -43,5 +41,5 @@ def verify_operator_pin(actor, raw_pin):
             attempt.failures += 1
         attempt.save(update_fields=["failures", "window_started_at"])
     if not valid:
-        logger.warning("order_pin_rejected actor_id=%s", actor.pk)
+        logger.warning("operator_pin_rejected actor_id=%s", actor.pk)
         raise ValidationError({"raw_pin": "No se pudo validar el PIN. Revisa el dato o vuelve a intentarlo más tarde."})

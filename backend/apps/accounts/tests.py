@@ -201,11 +201,11 @@ class AccountsAuthorizationAndAuditTests(TestCase):
         expected = {
             "Administrador": {
                 "assign_admin_role", "manage_staff_users", "view_audit_log", "view_table", "manage_tables",
-                "view_menu", "manage_menu", "toggle_availability",
+                "view_menu", "manage_menu", "toggle_availability", "view_inventory", "manage_inventory", "record_waste",
             },
             "Gerente": {
                 "manage_staff_users", "view_audit_log", "view_table", "manage_tables",
-                "view_menu", "manage_menu", "toggle_availability",
+                "view_menu", "manage_menu", "toggle_availability", "view_inventory", "manage_inventory", "record_waste",
             },
             "Mesero": {"view_table", "view_menu"},
         }

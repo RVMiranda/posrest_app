@@ -19,6 +19,7 @@ INSTALLED_APPS = [
     "apps.tables",
     "apps.menu",
     "apps.orders",
+    "apps.inventory",
 ]
 
 MIDDLEWARE = [

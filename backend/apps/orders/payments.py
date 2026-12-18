@@ -7,6 +7,7 @@ from django.db.models import F, Sum
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 
+from apps.accounts.security import verify_operator_pin
 from apps.audit.contracts import ITEM_CANCELLATION_REASONS, ORDER_REOPEN_REASONS
 
 from .models import (
@@ -22,7 +23,6 @@ from .models import (
     SplitMode,
 )
 from .permissions import require_order_permission
-from .security import verify_operator_pin
 from .services import _audit, _lock_order
 
 CENT = Decimal("0.01")

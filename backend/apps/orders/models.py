@@ -352,12 +352,3 @@ class OrderPaymentItem(models.Model):
             models.UniqueConstraint(fields=["payment", "order_item"], name="orders_payment_unique_item"),
             models.CheckConstraint(condition=models.Q(quantity__gt=0, unit_price_snapshot__gte=0, unit_price_snapshot__lte=MAX_PRICE), name="orders_allocation_valid_amount"),
         ]
-
-
-class OperatorPinAttempt(models.Model):
-    actor = models.OneToOneField(settings.AUTH_USER_MODEL, models.CASCADE, primary_key=True)
-    failures = models.PositiveSmallIntegerField(default=0)
-    window_started_at = models.DateTimeField()
-
-    class Meta:
-        default_permissions = ()
