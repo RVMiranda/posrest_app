@@ -13,14 +13,15 @@ from django.test import Client, TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from apps.accounts.models import User
+from apps.accounts.models import OperatorPinAttempt, User
+from apps.accounts.security import PIN_ATTEMPT_LIMIT, PIN_WINDOW
 from apps.accounts.services import sync_role_groups_and_permissions
 from apps.audit.models import AuditEvent
+from apps.inventory.services import record_movement, save_item
 
 from .models import (
     ItemStatus,
     KitchenTicket,
-    OperatorPinAttempt,
     OrderPayment,
     OrderStatus,
     PaymentMethod,
@@ -37,7 +38,6 @@ from .payments import (
     reopen_order,
     settle_payment,
 )
-from .security import PIN_ATTEMPT_LIMIT, PIN_WINDOW
 from .services import (
     add_order_item,
     cancel_sent_order_item,
@@ -81,6 +81,31 @@ class PaymentIntegrityTests(TransactionTestCase):
             actor=self.waiter, order_id=self.order.pk,
             **({"idempotency_key": uuid4(), "method": "cash", "raw_pin": PIN} | changes),
         )
+
+    def test_orders_and_inventory_share_the_operator_pin_limit(self):
+        item = save_item(
+            actor=self.manager, code="IC-1", name="Insumo de prueba", item_type="ingredient", unit="kg",
+            unit_cost=Decimal("1.00"), min_stock_threshold=Decimal("0"),
+        )
+        close_order(actor=self.waiter, order_id=self.order.pk)
+        reason = "additional_request"
+
+        def reopen(pin):
+            return reopen_order(actor=self.manager, order_id=self.order.pk, raw_pin=pin, reason_code=reason)
+
+        def waste():
+            return record_movement(actor=self.manager, item_id=item.pk, kind="waste", quantity=Decimal("1"),
+                                   idempotency_key=uuid4(), reason_code="spill", raw_pin="1111")
+
+        for index in range(PIN_ATTEMPT_LIMIT):
+            with self.assertRaises(ValidationError), self.assertLogs("posrest.audit", "WARNING"):
+                if index % 2:
+                    waste()
+                else:
+                    reopen("1111")
+        self.assertEqual(OperatorPinAttempt.objects.get(actor=self.manager).failures, PIN_ATTEMPT_LIMIT)
+        with self.assertRaisesMessage(ValidationError, "No se pudo validar el PIN"), self.assertLogs("posrest.audit", "WARNING"):
+            reopen(PIN)
 
     def test_close_then_reopen_and_pay_with_pin(self):
         closed = close_order(actor=self.waiter, order_id=self.order.pk)

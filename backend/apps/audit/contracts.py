@@ -10,6 +10,9 @@ class AuditAction:
     reasons: dict[str, str] = field(default_factory=dict)
     metadata_types: dict[str, type] = field(default_factory=dict)
     allows_system_actor: bool = False
+    requires_all_metadata: bool = False
+    preserves_state: bool = False
+    forbids_order_id: bool = False
 
 
 ITEM_CANCELLATION_REASONS = {
@@ -28,7 +31,56 @@ ORDER_REOPEN_REASONS = {
     "other": "Otro",
 }
 
+INVENTORY_WASTE_REASONS = {
+    "expired": "Caducidad",
+    "damaged": "Daño o rotura",
+    "spill": "Derrame",
+    "preparation_loss": "Merma de preparación",
+    "physical_count": "Ajuste por conteo físico",
+    "other": "Otro",
+}
+
+
+def inventory_catalog_actions(entity, labels, metadata):
+    active = frozenset({"active"})
+    inactive = frozenset({"inactive"})
+    either = active | inactive
+    transitions = {
+        "created": (frozenset({None}), active),
+        "updated": (either, either),
+        "deactivated": (active, inactive),
+        "reactivated": (inactive, active),
+    }
+    return {
+        f"{entity}_{action}": AuditAction(
+            label, entity, *transitions[action], metadata_types=metadata,
+            requires_all_metadata=True, preserves_state=action == "updated", forbids_order_id=True,
+        )
+        for action, label in labels.items()
+    }
+
+
+def inventory_movement_action(label, *, reasons_required=False):
+    return AuditAction(
+        label, "inventory_movement",
+        reasons=INVENTORY_WASTE_REASONS if reasons_required else {},
+        metadata_types={"item_id": int, "quantity_delta": str, "stock_after": str, "unit_cost": str},
+        requires_all_metadata=True, forbids_order_id=True,
+    )
+
+
 AUDIT_ACTIONS = {
+    **inventory_catalog_actions("supplier", {
+        "created": "Alta de proveedor", "updated": "Edición de proveedor",
+        "deactivated": "Baja de proveedor", "reactivated": "Reactivación de proveedor",
+    }, {"name": str}),
+    **inventory_catalog_actions("inventory_item", {
+        "created": "Alta de artículo", "updated": "Edición de artículo",
+        "deactivated": "Baja de artículo", "reactivated": "Reactivación de artículo",
+    }, {"code": str, "item_type": str, "unit": str}),
+    "inventory_entry_recorded": inventory_movement_action("Entrada de inventario"),
+    "inventory_waste_recorded": inventory_movement_action("Merma de inventario", reasons_required=True),
+    "inventory_adjustment_recorded": inventory_movement_action("Ajuste de inventario", reasons_required=True),
     "table_created": AuditAction(
         label="Alta de mesa",
         entity_type="table",

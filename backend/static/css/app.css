@@ -321,6 +321,77 @@ textarea {
   margin-top: var(--space-3);
 }
 
+.inventory-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: 0 0 var(--space-4);
+}
+
+.inventory-summary > div {
+  padding: var(--space-3);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.inventory-summary dd {
+  margin: var(--space-1) 0 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.inventory-filters .table-actions {
+  margin-top: var(--space-3);
+}
+
+.inventory-filters label {
+  display: block;
+}
+
+.inventory-filters select,
+.inventory-filters input {
+  width: 100%;
+}
+
+.inventory-table table {
+  min-inline-size: 42rem;
+}
+
+.inventory-scroll-hint {
+  display: none;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+@media (max-width: 45rem) {
+  .inventory-scroll-hint {
+    display: block;
+    margin: var(--space-4) 0 0;
+  }
+}
+
+.inventory-badge {
+  display: inline-block;
+  padding: var(--space-1) var(--space-2);
+  color: var(--primary-hover);
+  background: #e3f2ea;
+  border-radius: var(--radius-sm);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.inventory-badge.inventory-low {
+  color: #6b4100;
+  background: #fff0cc;
+}
+
+.inventory-badge.inventory-empty {
+  color: var(--danger);
+  background: var(--danger-bg);
+}
+
 .audit-filters {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
