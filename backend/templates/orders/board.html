@@ -25,6 +25,16 @@
     <a id="tab-{{ key }}" href="{{ url }}"{% if key == tab %} aria-current="page"{% endif %}>{{ label }}</a>
     {% endfor %}
   </nav>
+  {% if missing_pin %}
+  <p class="workspace-pin-notice" role="status">
+    Tu cuenta aún no tiene PIN operativo configurado.
+    {% if can_configure_own_pin %}
+    <a href="{% url 'accounts:user_edit' request.user.pk %}" hx-boost="false">Configurar mi PIN</a> para poder cobrar, cancelar o reabrir órdenes.
+    {% else %}
+    Solicítalo a un Administrador o Gerente para poder cobrar o cancelar órdenes.
+    {% endif %}
+  </p>
+  {% endif %}
   <div id="workspace-status" class="workspace-status">
     {% for message in messages %}<p>{{ message }}</p>{% endfor %}
   </div>

@@ -14,7 +14,9 @@ from .services import (
     change_user_role,
     create_managed_user,
     deactivate_managed_user,
+    reactivate_managed_user,
     sync_role_groups_and_permissions,
+    update_managed_user,
 )
 
 
@@ -307,16 +309,33 @@ class AccountsViewsAndAdminAccessTests(TestCase):
             Permission.objects.get(content_type__app_label="auth", codename="view_group")
         )
         self.manager.groups.add(separate_group)
-        role_url = reverse("accounts:user_change_role", args=[self.manager.pk])
+        edit_url = reverse("accounts:user_edit", args=[self.manager.pk])
         self.client.force_login(self.manager)
-        self.assertEqual(self.client.get(reverse("accounts:user_list")).status_code, 200)
-        self.assertEqual(self.client.post(role_url, {"role": User.Role.ADMIN}).status_code, 403)
+        list_response = self.client.get(reverse("accounts:user_list"))
+        self.assertEqual(list_response.status_code, 200)
+        self.assertNotContains(list_response, "Cambiar rol")
+        with self.assertLogs("posrest.audit", level="WARNING") as blocked:
+            forged = self.client.post(edit_url, {"username": self.manager.username, "role": User.Role.ADMIN})
+        self.assertEqual(forged.status_code, 403)
+        self.assertIn("admin_privilege_escalation_blocked", "\n".join(blocked.output))
 
         self.client.force_login(self.admin)
-        self.assertContains(self.client.get(role_url), "Cambiar rol")
+        self.assertNotContains(self.client.get(reverse("accounts:user_list")), "Cambiar rol")
+        edit_page = self.client.get(edit_url)
+        self.assertContains(edit_page, 'name="role"')
+        # Admin editing own account does not see role selector and cannot forge own role change.
+        own_edit_url = reverse("accounts:user_edit", args=[self.admin.pk])
+        self.assertNotContains(self.client.get(own_edit_url), 'name="role"')
+        own_forged = self.client.post(own_edit_url, {"username": self.admin.username, "role": User.Role.WAITER})
+        self.assertEqual(own_forged.status_code, 200)
+        self.assertContains(own_forged, "El rol de esta cuenta no se puede cambiar.")
+
         with self.assertLogs("posrest.audit", level="INFO") as captured:
             with self.captureOnCommitCallbacks(execute=True):
-                response = self.client.post(role_url, {"role": User.Role.WAITER})
+                response = self.client.post(
+                    edit_url,
+                    {"username": self.manager.username, "role": User.Role.WAITER},
+                )
         self.assertRedirects(response, reverse("accounts:user_list"))
         self.assertIn("user_role_changed", "\n".join(captured.output))
 
@@ -376,6 +395,226 @@ class AccountsViewsAndAdminAccessTests(TestCase):
 
         logout_response = self.client.post(reverse("accounts:logout"))
         self.assertRedirects(logout_response, reverse("accounts:login"))
+
+    def test_admin_can_edit_own_profile_pin_and_password_keeping_session(self):
+        self.client.force_login(self.admin)
+        edit_url = reverse("accounts:user_edit", args=[self.admin.pk])
+        self.assertContains(self.client.get(reverse("accounts:user_list")), edit_url)
+
+        new_password = "NewAdminPassword!2026"
+        new_pin = "48291"
+        with self.assertLogs("posrest.audit", level="INFO") as captured:
+            with self.captureOnCommitCallbacks(execute=True):
+                response = self.client.post(
+                    edit_url,
+                    data={
+                        "username": self.admin.username,
+                        "first_name": "Ana",
+                        "last_name": "Admin",
+                        "email": "ana@posrest.local",
+                        "new_password": new_password,
+                        "confirm_password": new_password,
+                        "raw_pin": new_pin,
+                    },
+                )
+        self.assertRedirects(response, reverse("accounts:user_list"))
+        self.admin.refresh_from_db()
+        self.assertEqual(self.admin.first_name, "Ana")
+        self.assertEqual(self.admin.last_name, "Admin")
+        self.assertEqual(self.admin.email, "ana@posrest.local")
+        self.assertTrue(self.admin.check_password(new_password))
+        self.assertTrue(self.admin.check_pin(new_pin))
+
+        logs = "\n".join(captured.output)
+        self.assertIn("user_updated", logs)
+        self.assertIn("password_changed=True", logs)
+        self.assertIn("pin_action=set", logs)
+        self.assertNotIn(new_password, logs)
+        self.assertNotIn(new_pin, logs)
+
+        # Session stays valid after changing own password.
+        self.assertEqual(self.client.get(reverse("accounts:user_list")).status_code, 200)
+
+        # Clearing PIN works cleanly.
+        with self.assertLogs("posrest.audit", level="INFO") as clear_logs:
+            with self.captureOnCommitCallbacks(execute=True):
+                clear_response = self.client.post(
+                    edit_url,
+                    data={
+                        "username": self.admin.username,
+                        "first_name": "Ana",
+                        "last_name": "Admin",
+                        "email": "ana@posrest.local",
+                        "clear_pin": "on",
+                    },
+                )
+        self.assertRedirects(clear_response, reverse("accounts:user_list"))
+        self.admin.refresh_from_db()
+        self.assertFalse(self.admin.has_pin)
+        self.assertIn("pin_action=cleared", "\n".join(clear_logs.output))
+
+    def test_manager_can_edit_and_reactivate_waiter_but_cannot_touch_admin(self):
+        self.client.force_login(self.manager)
+        waiter_edit = reverse("accounts:user_edit", args=[self.waiter.pk])
+        with self.assertLogs("posrest.audit", level="INFO") as captured:
+            with self.captureOnCommitCallbacks(execute=True):
+                response = self.client.post(
+                    waiter_edit,
+                    data={
+                        "username": "mesero_actualizado",
+                        "first_name": "Luis",
+                        "last_name": "Pérez",
+                        "email": "luis@posrest.local",
+                        "raw_pin": "7391",
+                    },
+                )
+        self.assertRedirects(response, reverse("accounts:user_list"))
+        self.waiter.refresh_from_db()
+        self.assertEqual(self.waiter.username, "mesero_actualizado")
+        self.assertEqual(self.waiter.get_full_name(), "Luis Pérez")
+        self.assertTrue(self.waiter.check_pin("7391"))
+        self.assertNotIn("7391", "\n".join(captured.output))
+
+        # Deactivate and reactivate waiter.
+        self.client.post(reverse("accounts:user_deactivate", args=[self.waiter.pk]))
+        self.waiter.refresh_from_db()
+        self.assertFalse(self.waiter.is_active)
+
+        with self.assertLogs("posrest.audit", level="INFO") as reactivated_logs:
+            with self.captureOnCommitCallbacks(execute=True):
+                reactivate_response = self.client.post(reverse("accounts:user_reactivate", args=[self.waiter.pk]))
+        self.assertRedirects(reactivate_response, reverse("accounts:user_list"))
+        self.waiter.refresh_from_db()
+        self.assertTrue(self.waiter.is_active)
+        self.assertIn("user_reactivated", "\n".join(reactivated_logs.output))
+
+        # Manager is blocked from editing or reactivating an admin (both GET and POST).
+        admin_edit = reverse("accounts:user_edit", args=[self.admin.pk])
+        with self.assertLogs("posrest.audit", level="WARNING") as blocked_logs:
+            self.assertEqual(self.client.get(admin_edit).status_code, 403)
+            self.assertEqual(
+                self.client.post(admin_edit, data={"username": self.admin.username, "raw_pin": "1111"}).status_code,
+                403,
+            )
+            self.assertEqual(self.client.post(reverse("accounts:user_reactivate", args=[self.admin.pk])).status_code, 403)
+        self.assertIn("admin_privilege_escalation_blocked", "\n".join(blocked_logs.output))
+
+    def test_secondary_admin_cannot_edit_superuser_but_can_edit_other_admin(self):
+        secondary = create_managed_user(
+            actor=self.admin,
+            username="admin_sec",
+            password=self.password,
+            role=User.Role.ADMIN,
+        )
+        third_admin = create_managed_user(
+            actor=self.admin,
+            username="admin_ter",
+            password=self.password,
+            role=User.Role.ADMIN,
+        )
+        self.client.force_login(secondary)
+        with self.assertLogs("posrest.audit", level="WARNING"):
+            self.assertEqual(self.client.get(reverse("accounts:user_edit", args=[self.admin.pk])).status_code, 403)
+        response = self.client.post(
+            reverse("accounts:user_edit", args=[third_admin.pk]),
+            data={"username": third_admin.username, "first_name": "Tercero", "role": third_admin.role, "raw_pin": "2468"},
+        )
+        self.assertRedirects(response, reverse("accounts:user_list"))
+        third_admin.refresh_from_db()
+        self.assertTrue(third_admin.check_pin("2468"))
+
+    def test_waiter_is_denied_edit_and_reactivate_endpoints(self):
+        self.client.force_login(self.waiter)
+        self.assertEqual(self.client.get(reverse("accounts:user_edit", args=[self.waiter.pk])).status_code, 403)
+        self.assertEqual(self.client.post(reverse("accounts:user_reactivate", args=[self.waiter.pk])).status_code, 403)
+
+    def test_edit_validation_errors_never_echo_secrets_and_handle_duplicate_username(self):
+        self.waiter.set_pin("1234")
+        self.waiter.save(update_fields=["pin_hash"])
+        self.client.force_login(self.admin)
+        edit_url = reverse("accounts:user_edit", args=[self.waiter.pk])
+
+        # Mismatched passwords + simultaneous pin set/clear.
+        bad_secret = "SecretPass!999"
+        bad_pin = "8888"
+        response = self.client.post(
+            edit_url,
+            data={
+                "username": self.waiter.username,
+                "new_password": bad_secret,
+                "confirm_password": "OtherPassword!999",
+                "raw_pin": bad_pin,
+                "clear_pin": "on",
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Las contraseñas no coinciden.")
+        self.assertContains(response, "No puedes asignar y quitar el PIN operativo al mismo tiempo.")
+        self.assertNotContains(response, bad_secret)
+        self.assertNotContains(response, bad_pin)
+
+        # Duplicate username returns form error cleanly.
+        dup_response = self.client.post(
+            edit_url,
+            data={"username": self.manager.username, "role": self.waiter.role},
+        )
+        self.assertEqual(dup_response.status_code, 200)
+        self.assertContains(dup_response, "Ya existe un usuario con ese nombre.")
+
+        # Invalid PIN rejected by service and not echoed back.
+        invalid_pin_response = self.client.post(
+            edit_url,
+            data={"username": self.waiter.username, "role": self.waiter.role, "raw_pin": "12ab"},
+        )
+        self.assertEqual(invalid_pin_response.status_code, 200)
+        self.assertContains(invalid_pin_response, "El PIN debe contener entre 4 y 6 dígitos numéricos.")
+        self.assertNotContains(invalid_pin_response, "12ab")
+
+    def test_reactivate_unknown_user_and_rollback_behavior(self):
+        self.client.force_login(self.manager)
+        self.assertEqual(self.client.post(reverse("accounts:user_reactivate", args=[0])).status_code, 404)
+
+        deactivate_managed_user(actor=self.admin, target_id=self.waiter.pk)
+        with (
+            self.assertNoLogs("posrest.audit", level="INFO"),
+            self.captureOnCommitCallbacks(execute=True),
+            transaction.atomic(),
+        ):
+            reactivate_managed_user(actor=self.admin, target_id=self.waiter.pk)
+            update_managed_user(
+                actor=self.admin,
+                target_id=self.waiter.pk,
+                username=self.waiter.username,
+                first_name="Revertido",
+                raw_pin="5555",
+            )
+            transaction.set_rollback(True)
+
+        self.waiter.refresh_from_db()
+        self.assertFalse(self.waiter.is_active)
+        self.assertEqual(self.waiter.first_name, "")
+        self.assertFalse(self.waiter.has_pin)
+
+    def test_service_board_shows_early_missing_pin_notice_until_configured(self):
+        board_url = reverse("orders:board")
+        self.client.force_login(self.waiter)
+        waiter_response = self.client.get(board_url)
+        self.assertContains(waiter_response, "Tu cuenta aún no tiene PIN operativo configurado.")
+        self.assertNotContains(waiter_response, "Configurar mi PIN")
+
+        self.client.force_login(self.admin)
+        admin_response = self.client.get(board_url)
+        self.assertContains(admin_response, "Configurar mi PIN")
+        self.assertContains(admin_response, reverse("accounts:user_edit", args=[self.admin.pk]))
+
+        update_managed_user(
+            actor=self.admin,
+            target_id=self.admin.pk,
+            username=self.admin.username,
+            raw_pin="4321",
+        )
+        after_response = self.client.get(board_url)
+        self.assertNotContains(after_response, "Tu cuenta aún no tiene PIN operativo configurado.")
 
 
 class ConcurrentUserCreationTests(TransactionTestCase):
