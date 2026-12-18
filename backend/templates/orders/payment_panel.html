@@ -44,6 +44,7 @@
           {% if payment.awaiting_reconciliation %}<br>Por conciliar{% endif %}
         </td>
         <td>
+          <div class="table-actions">
         {% if payment.status == "pending" %}
           {% if can_pay %}<a class="btn btn-primary" href="{% url 'orders:subpayment_action' order.pk payment.pk 'settle' %}{{ workspace_suffix }}">Liquidar</a>{% endif %}
           {% if can_cancel_pending %}<a class="btn btn-secondary" href="{% url 'orders:subpayment_action' order.pk payment.pk 'cancel-pending' %}{{ workspace_suffix }}">Cancelar apartado</a>{% endif %}
@@ -54,6 +55,7 @@
           {% endif %}
           {% if can_void_settled %}<a class="btn btn-danger" href="{% url 'orders:subpayment_action' order.pk payment.pk 'void' %}{{ workspace_suffix }}">Anular pago</a>{% endif %}
         {% endif %}
+          </div>
         </td>
       </tr>
       {% endfor %}

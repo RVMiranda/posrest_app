@@ -2,8 +2,10 @@
 {% block title %}Administrar menú — POSRest{% endblock %}
 {% block content %}
 <section class="card">
-  <h1>Administrar menú</h1>
-  <a class="btn btn-secondary" href="{% url 'menu:list' %}">Ver menú disponible</a>
+  <div class="card-header">
+    <h1>Administrar menú</h1>
+    <a class="btn btn-secondary" href="{% url 'menu:list' %}">Ver menú disponible</a>
+  </div>
   <h2 id="menu-categories">Categorías</h2>
   <p id="category-state-help">
     Dar de baja una categoría oculta sus productos del menú. Si la reactivas, reaparecerán los activos y disponibles.
