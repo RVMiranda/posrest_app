@@ -5,7 +5,7 @@ from django.db import models
 from django.db.models import F, Q
 from django.db.models.functions import Floor, Lower
 
-from apps.audit.contracts import INVENTORY_WASTE_REASONS
+from apps.audit.contracts import INVENTORY_WASTE_REASONS, ITEM_CANCELLATION_REASONS
 
 MAX_STOCK = Decimal("999999999.999")
 MAX_COST = Decimal("99999999.99")
@@ -206,3 +206,50 @@ class InventoryMovement(models.Model):
                 name="inventory_movement_valid_reason",
             ),
         ]
+
+
+class ReviewStatus(models.TextChoices):
+    PENDING = "pending_review", "Por revisar"
+    WASTE = "confirmed_waste", "Merma confirmada"
+    RESTOCKED = "restocked", "Reingresado"
+
+
+class InventoryWasteReview(models.Model):
+    source_sale = models.OneToOneField(InventoryMovement, models.PROTECT, related_name="waste_review")
+    status = models.CharField(max_length=16, choices=ReviewStatus, default=ReviewStatus.PENDING)
+    reason_code = models.CharField(max_length=32, choices=ITEM_CANCELLATION_REASONS)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, models.PROTECT, related_name="inventory_reviews_created")
+    created_at = models.DateTimeField()
+    resolved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, models.PROTECT, related_name="inventory_reviews_resolved", null=True, blank=True,
+    )
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    resolution_note = models.CharField(max_length=255, blank=True)
+
+    class Meta:
+        verbose_name = "revisión de merma"
+        verbose_name_plural = "revisiones de merma"
+        default_permissions = ()
+        permissions = [("review_waste", "Puede revisar y resolver mermas por cancelación")]
+        ordering = ("-created_at", "-pk")
+        indexes = [models.Index(fields=("status", "-created_at", "-id"), name="inventory_review_status_idx")]
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    Q(status=ReviewStatus.PENDING, resolved_by__isnull=True, resolved_at__isnull=True, resolution_note="")
+                    | Q(status__in=[ReviewStatus.WASTE, ReviewStatus.RESTOCKED], resolved_by__isnull=False,
+                        resolved_at__isnull=False, resolved_at__gte=F("created_at"))
+                ), name="inventory_review_resolution_fields",
+            ),
+            models.CheckConstraint(
+                condition=Q(reason_code__in=ITEM_CANCELLATION_REASONS), name="inventory_review_valid_reason",
+            ),
+        ]
+
+    @property
+    def reason_label(self):
+        return ITEM_CANCELLATION_REASONS[self.reason_code]
+
+    @property
+    def quantity(self):
+        return -self.source_sale.quantity_delta

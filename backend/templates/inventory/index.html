@@ -6,6 +6,7 @@
     <h1>Inventario</h1>
     <div class="table-actions">
       <a class="btn btn-secondary" href="{% url 'inventory:suppliers' %}">Proveedores</a>
+      {% if can_review_waste %}<a class="btn btn-secondary" href="{% url 'inventory:reviews' %}">Revisión de mermas</a>{% endif %}
       {% if can_manage %}<a class="btn btn-primary" href="{% url 'inventory:item_new' %}">Nuevo artículo</a>{% endif %}
     </div>
   </header>
@@ -28,7 +29,7 @@
       <tbody>
         {% for item in page %}
         <tr>
-          <th scope="row">{{ item.code }} · {{ item.name }}<br><small>{{ item.get_item_type_display }}</small></th>
+          <th scope="row">{{ item.code }} · {{ item.name }}<br><small>{{ item.get_item_type_display }}{% if item.menu_product %} · Menú: {{ item.menu_product.name }}{% endif %}</small></th>
           <td>{{ item.supplier|default_if_none:"—" }}</td>
           <td>
             {{ item.balance.stock_quantity|floatformat:"-3" }} {{ item.get_unit_display }}
@@ -42,6 +43,9 @@
             <a class="btn btn-secondary" href="{% url 'inventory:kardex' item.pk %}">Kardex</a>
             {% if can_manage %}
             <a class="btn btn-secondary" href="{% url 'inventory:item_edit' item.pk %}">Editar</a>
+            {% if item.item_type == 'countable' and item.unit == 'piece' %}
+            <a class="btn btn-secondary" href="{% url 'inventory:menu_link' item.pk %}">Vínculo de menú</a>
+            {% endif %}
             {% if item.is_active %}<a class="btn btn-secondary" href="{% url 'inventory:movement' item.pk 'entry' %}">Registrar entrada</a>{% endif %}
             <form method="post" action="{% url 'inventory:item_state' item.pk %}">
               {% include "inventory/state_fields.html" with record=item %}

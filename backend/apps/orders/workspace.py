@@ -10,6 +10,7 @@ from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
+from apps.inventory.selectors import stock_by_product
 from apps.menu.selectors import available_products
 
 from .forms import OrderItemForm, OrderItemVersionForm
@@ -126,14 +127,20 @@ def render_workspace(
             ("Canceladas", [item for item in items if item.status == ItemStatus.CANCELLED]),
         )
         context["item_sections"] = [(title, entries) for title, entries in sections if entries]
+    if tab == "products" and refresh:
+        ids = list(available_products().values_list("pk", flat=True))
+        stock = stock_by_product(ids)
+        context["product_statuses"] = [(pk, stock.get(pk)) for pk in ids]
     if tab == "products" and not refresh:
         products = list(available_products())
+        stock = stock_by_product([product.pk for product in products])
         context["categories"] = list({product.category_id: product.category for product in products}.values())
         context["products"] = [
-            (product, (category is None or product.category_id == category) and query.casefold() in product.name.casefold())
+            (product, (category is None or product.category_id == category) and query.casefold() in product.name.casefold(),
+             stock.get(product.pk))
             for product in products
         ]
-        context["has_matches"] = any(matches for _, matches in context["products"])
+        context["has_matches"] = any(matches for _, matches, _ in context["products"])
     if tab == "tickets" and (order or selected_table) and not refresh:
         day, tickets = daily_table_tickets(request.user, table_id)
         context["ticket_day"] = day

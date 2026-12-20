@@ -728,6 +728,12 @@ button.workspace-tile:active {
   background: var(--workspace-tint);
 }
 
+.workspace-product button.workspace-tile:is(:disabled, [aria-disabled="true"]) {
+  border-color: var(--workspace-line);
+  background: var(--surface-subtle);
+  cursor: not-allowed;
+}
+
 .workspace-tile .workspace-price {
   margin-top: auto;
   color: var(--workspace-accent);
@@ -766,6 +772,16 @@ button.workspace-tile:active {
 .workspace-badge:is([data-state="cancelled"], [data-state="review"]) {
   color: #852b23;
   background: #fae8e4;
+}
+
+.workspace-stock {
+  max-inline-size: 100%;
+  padding-inline: var(--space-1);
+  font-size: 0.75rem;
+}
+
+.workspace-stock[hidden] {
+  display: none;
 }
 
 .workspace-panel {

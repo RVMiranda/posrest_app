@@ -285,6 +285,40 @@
     showStatus();
   });
 
+  function refreshProductStock(area, statuses) {
+    if (!statuses) return;
+    const byProduct = new Map([...statuses.content.children].map((entry) => [entry.dataset.productId, entry]));
+    for (const tile of area.querySelectorAll(".workspace-product")) {
+      const incoming = byProduct.get(tile.dataset.productId);
+      const unavailable = !incoming || incoming.dataset.unavailable === "true";
+      const badge = tile.querySelector("[data-stock-badge]");
+      const label = incoming ? incoming.textContent : "No disponible";
+      if (badge.textContent.trim() !== label) badge.textContent = label;
+      badge.hidden = !label;
+      badge.dataset.state = unavailable ? "cancelled" : "busy";
+      tile.dataset.unavailable = String(unavailable);
+      const button = tile.querySelector("button");
+      if (!button) continue;
+      if (unavailable) button.setAttribute("aria-disabled", "true");
+      else button.removeAttribute("aria-disabled");
+      // Defer native disabling until blur if the operator is focused on this card.
+      button.disabled = unavailable && document.activeElement !== button;
+    }
+  }
+
+  document.addEventListener("focusout", (event) => {
+    if (event.target.matches("button.workspace-tile") && event.target.closest('.workspace-product[data-unavailable="true"]')) {
+      event.target.disabled = true;
+    }
+  });
+
+  document.addEventListener("submit", (event) => {
+    if (event.target.closest('.workspace-product[data-unavailable="true"]')) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  }, true);
+
   async function refresh() {
     const area = root();
     if (!area || pending || document.hidden || area.hasAttribute("data-task")) return;
@@ -323,6 +357,7 @@
         htmx.swap(tableGrid, incomingGrid.outerHTML, { swapStyle: "outerHTML", settleDelay: 0 });
         window.scrollTo({ top: scroll, behavior: "instant" });
       }
+      refreshProductStock(area, parsed.getElementById("workspace-product-statuses"));
     } catch {
       // The next poll can recover; mutation failures are announced separately.
     }

@@ -9,8 +9,26 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from .forms import CatalogStateForm, InventoryFilterForm, ItemForm, MovementForm, SupplierForm
-from .models import InventoryBalance, InventoryItem, MovementType, Supplier
+from .forms import (
+    CatalogStateForm,
+    InventoryFilterForm,
+    ItemForm,
+    MenuLinkForm,
+    MovementForm,
+    SupplierForm,
+    WasteResolutionForm,
+)
+from .models import (
+    InventoryBalance,
+    InventoryItem,
+    InventoryWasteReview,
+    ItemType,
+    MeasurementUnit,
+    MovementType,
+    ReviewStatus,
+    Supplier,
+)
+from .sales import can_review_waste, require_waste_reviewer, resolve_waste_review
 from .services import (
     can_access,
     record_movement,
@@ -18,6 +36,7 @@ from .services import (
     save_item,
     save_supplier,
     set_catalog_active,
+    set_menu_product_link,
 )
 
 LOW = Q(balance__stock_quantity__gt=0, balance__stock_quantity__lte=F("min_stock_threshold"))
@@ -45,7 +64,7 @@ def _form_error(form, error):
 def index(request):
     require_access(request.user, "view_inventory")
     form = InventoryFilterForm(request.GET)
-    items = InventoryItem.objects.select_related("supplier", "balance")
+    items = InventoryItem.objects.select_related("supplier", "balance", "menu_product")
     totals = InventoryItem.objects.aggregate(
         active=Count("pk", filter=ACTIVE),
         low=Count("pk", filter=ACTIVE & LOW),
@@ -64,6 +83,7 @@ def index(request):
         "form": form, "totals": totals, "page": Paginator(items, 25).get_page(request.GET.get("page")),
         "can_manage": can_access(request.user, "manage_inventory"),
         "can_record_waste": can_access(request.user, "record_waste"),
+        "can_review_waste": can_review_waste(request.user),
     })
 
 
@@ -174,3 +194,69 @@ def kardex(request, pk):
     return render(request, "inventory/kardex.html", {
         "item": item, "page": Paginator(item.movements.select_related("actor"), 25).get_page(request.GET.get("page")),
     })
+
+
+@never_cache
+@login_required
+@require_http_methods(["GET", "POST"])
+def edit_menu_link(request, pk):
+    require_access(request.user, "manage_inventory")
+    item = get_object_or_404(InventoryItem, pk=pk, item_type=ItemType.COUNTABLE, unit=MeasurementUnit.PIECE)
+    form = MenuLinkForm(request.POST if request.method == "POST" else None, item=item)
+    status = 200
+    if form.is_bound and form.is_valid():
+        product = form.cleaned_data["menu_product"]
+        try:
+            set_menu_product_link(actor=request.user, item_id=pk, menu_product_id=product.pk if product else None,
+                                  expected_updated_at=form.cleaned_data["expected_updated_at"])
+        except InventoryItem.DoesNotExist as exc:
+            raise Http404 from exc
+        except ValidationError as exc:
+            status = _form_error(form, exc)
+        else:
+            messages.success(request, "Vínculo de menú guardado.")
+            return redirect("inventory:index")
+    return render(request, "inventory/form.html", {"form": form, "back": "inventory:index", "title": f"Vínculo · {item}"},
+                  status=status)
+
+
+@never_cache
+@login_required
+@require_GET
+def reviews(request):
+    require_waste_reviewer(request.user)
+    listing = InventoryWasteReview.objects.select_related("source_sale__item", "created_by", "resolved_by")
+    pending_count = listing.filter(status=ReviewStatus.PENDING).count()
+    status = request.GET.get("status", ReviewStatus.PENDING)
+    if status not in ReviewStatus.values and status != "all":
+        status = ReviewStatus.PENDING
+    if status != "all":
+        listing = listing.filter(status=status)
+    return render(request, "inventory/reviews.html", {
+        "page": Paginator(listing, 25).get_page(request.GET.get("page")), "status": status,
+        "statuses": ReviewStatus.choices, "pending_count": pending_count,
+    })
+
+
+@never_cache
+@login_required
+@require_http_methods(["GET", "POST"])
+@sensitive_post_parameters("raw_pin")
+@sensitive_variables()
+def review_detail(request, pk):
+    require_waste_reviewer(request.user)
+    review = get_object_or_404(InventoryWasteReview.objects.select_related("source_sale__item", "created_by", "resolved_by"), pk=pk)
+    form = WasteResolutionForm(request.POST if request.method == "POST" else None)
+    status = 200
+    if form.is_bound and form.is_valid():
+        try:
+            resolve_waste_review(actor=request.user, review_id=pk, **form.cleaned_data)
+        except InventoryWasteReview.DoesNotExist as exc:
+            raise Http404 from exc
+        except ValidationError as exc:
+            status = _form_error(form, exc)
+            review.refresh_from_db()
+        else:
+            messages.success(request, "Resolución registrada.")
+            return redirect("inventory:review_detail", pk=pk)
+    return render(request, "inventory/review_detail.html", {"form": form, "review": review}, status=status)

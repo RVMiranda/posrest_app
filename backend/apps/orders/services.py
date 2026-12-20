@@ -1,3 +1,4 @@
+from collections import Counter
 from datetime import datetime
 from uuid import UUID
 
@@ -12,7 +13,9 @@ from apps.accounts.models import User
 from apps.accounts.security import verify_operator_pin
 from apps.audit.contracts import ITEM_CANCELLATION_REASONS
 from apps.audit.services import record_audit_event
-from apps.menu.models import Category, Product
+from apps.inventory.sales import check_stock, deduct_sales, review_cancelled_sales
+from apps.inventory.selectors import lock_menu_products, stock_by_product
+from apps.menu.models import Product
 from apps.tables.models import Table
 
 from .models import (
@@ -92,13 +95,20 @@ def _lock_draft(order: Order, item_id: int, expected_updated_at: datetime) -> Or
     return item
 
 
-def _lock_available_product(product_id: int) -> Product:
-    product = Product.objects.select_for_update().filter(pk=product_id).order_by().first()
-    if product is not None and product.is_active and product.is_available:
-        category = Category.objects.select_for_update().get(pk=product.category_id)
-        if category.is_active:
-            return product
-    raise ValidationError({"product": "Selecciona un producto disponible de una categoría activa."})
+def _lock_available_products(product_ids: set[int]) -> dict[int, Product]:
+    products, categories = lock_menu_products(product_ids)
+    if products.keys() != product_ids:
+        raise ValidationError("Un producto de la selección ya no está disponible.", code="conflict")
+    for product in products.values():
+        if not product.is_active or not product.is_available or not categories[product.category_id]:
+            raise ValidationError(f"{product.name} ya no está disponible en el menú.", code="conflict")
+    return products
+
+
+def _lock_product_drafts(order, product_id):
+    return list(order.items.select_for_update().filter(
+        product_id=product_id, status=ItemStatus.PENDING, kitchen_ticket__isnull=True,
+    ).order_by("pk"))
 
 
 def _validate_item_fields(quantity: int, notes: str) -> str:
@@ -165,12 +175,13 @@ def add_order_item(
     order = _lock_order(actor, order_id, "manage_pending_items")
     _require_capture_open(order)
     notes = _validate_item_fields(quantity, notes)
-    product = _lock_available_product(product_id)
+    drafts = _lock_product_drafts(order, product_id)
+    product = _lock_available_products({product_id})[product_id]
+    stock = stock_by_product({product_id}, lock=True).get(product_id)
+    check_stock(product, sum(draft.quantity for draft in drafts) + quantity, stock)
     if merge_draft and not notes:
-        draft = order.items.filter(
-            product=product, notes="", status=ItemStatus.PENDING, kitchen_ticket__isnull=True,
-            unit_price_snapshot=product.price, product_name_snapshot=product.name,
-        ).first()
+        draft = next((draft for draft in drafts if not draft.notes and draft.unit_price_snapshot == product.price
+                      and draft.product_name_snapshot == product.name), None)
         if draft is not None:
             return _update_draft(order, actor, draft, draft.quantity + quantity, "")
     _check_total(order, product.price * quantity)
@@ -195,7 +206,13 @@ def update_pending_item(
     notes = _validate_item_fields(quantity, notes)
     if (item.product_id, item.quantity, item.notes) == (product_id, quantity, notes):
         return item
-    if split_note and notes and not item.notes and item.quantity > 1 and product_id == item.product_id:
+    split = split_note and notes and not item.notes and item.quantity > 1 and product_id == item.product_id
+    drafts = _lock_product_drafts(order, product_id)
+    product = _lock_available_products({product_id})[product_id]
+    stock = stock_by_product({product_id}, lock=True).get(product_id)
+    other_quantity = sum(draft.quantity for draft in drafts if draft.pk != item.pk)
+    check_stock(product, other_quantity + (item.quantity if split else quantity), stock)
+    if split:
         _update_draft(order, actor, item, item.quantity - 1, "")
         now = timezone.now()
         separate = OrderItem.objects.create(
@@ -206,7 +223,6 @@ def update_pending_item(
         _audit(actor, order, separate, "item_added", now, None, ItemStatus.PENDING, _item_metadata(separate))
         return separate
     if item.product_id != product_id:
-        product = _lock_available_product(product_id)
         item.product = product
         item.product_name_snapshot = product.name
         item.unit_price_snapshot = product.price
@@ -261,6 +277,13 @@ def emit_kitchen_ticket(
     ):
         raise ValidationError("La selección ya cambió. Recarga la orden y vuelve a elegir las entradas.", code="conflict")
 
+    quantities = Counter()
+    for item in items:
+        quantities[item.product_id] += item.quantity
+    products = _lock_available_products(set(quantities))
+    stock = stock_by_product(products, lock=True)
+    for product_id, quantity in quantities.items():
+        check_stock(products[product_id], quantity, stock.get(product_id))
     now = timezone.now()
     number = (order.tickets.aggregate(last=Max("number"))["last"] or 0) + 1
     ticket = KitchenTicket.objects.create(
@@ -273,6 +296,8 @@ def emit_kitchen_ticket(
         actor, order, ticket, "ticket_emitted", now, None, PrintStatus.PENDING,
         {"ticket_number": number, "item_count": len(items)},
     )
+    deduct_sales(actor=actor, order_id=order.pk, ticket_key=ticket.idempotency_key,
+                 lines=[(item.pk, item.product_id, item.quantity) for item in items], stock=stock, instant=now)
     return ticket
 
 
@@ -364,6 +389,7 @@ def _cancel_sent_order_item(*, actor: User, order_id: int, item_id: int, reason_
         {"product_id": item.product_id, "quantity": item.quantity, "amount": f"{item.subtotal:.2f}"},
         reason_code=reason_code,
     )
+    review_cancelled_sales(actor=actor, order_id=order.pk, line_ids=[item.pk], reason_code=reason_code, instant=now)
     return item
 
 

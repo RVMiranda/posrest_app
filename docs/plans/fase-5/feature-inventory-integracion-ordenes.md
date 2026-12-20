@@ -12,7 +12,7 @@ Conectar los **productos contables** del inventario con `apps/menu` y `apps/orde
 1. Vincular productos contables del menú (1:1) con su artículo en almacén.
 2. **Descontar existencias automáticamente al emitir comanda** dentro de la misma transacción en `apps/orders`.
 3. **Impedir vender productos sin existencia** incluso cuando dos estaciones operan al mismo tiempo sobre la última unidad.
-4. Registrar toda cancelación de productos contables ya descontados como **merma en estado de verificación** (`InventoryWasteReview`) con el motivo capturado, para que el **Gerente** decida con su **PIN operativo** si se confirma como merma o regresa al stock.
+4. Registrar toda cancelación de productos contables ya descontados como **merma en estado de verificación** (`InventoryWasteReview`) con el motivo capturado, para que un **Administrador** o **Gerente** decida con su **PIN operativo** si se confirma como merma o regresa al stock.
 5. Mostrar indicadores claros de **Stock bajo** y **Agotado** en la pestaña **Productos** del área de Servicio.
 
 ## 2. Modelo de verificación de mermas
@@ -20,7 +20,7 @@ Conectar los **productos contables** del inventario con `apps/menu` y `apps/orde
 Aplicar el [contrato de datos](contrato-datos-e-integridad.md#modelo-relacional-y-datos-derivados). Cada `InventoryWasteReview` referencia mediante FK única con `PROTECT` una venta existente. Conserva motivo de cancelación, autor y fecha de creación, estado, responsable y fecha de resolución y nota operativa opcional. El artículo y la cantidad se obtienen de la venta. La reversión referencia la venta mediante `source_sale` y se deriva desde ese vínculo.
 
 - `pending_review` exige responsable y fecha de resolución nulos. `confirmed_waste` y `restocked` los exigen presentes. El servicio guarda `restocked` únicamente junto al movimiento de reversión correcto y al evento en la misma transacción.
-- Solo el Gerente activo con `inventory.review_waste` puede leer la bandeja y resolver. Validar rol y permiso en GET, POST y servicio, incluso ante privilegios directos o superusuario. El Administrador conserva consulta de solo lectura en Django Admin y de eventos en Auditoría.
+- Solo un Administrador o Gerente activo con `inventory.review_waste` puede leer la bandeja y resolver. Validar rol y permiso en GET, POST y servicio, rechazando Mesero incluso con permisos residuales y cuentas sin el permiso. El Administrador conserva además consulta de solo lectura en Django Admin y de eventos en Auditoría.
 - La resolución exige PIN antes de la transacción. Bloquear revisión, luego artículo y proyección. Releer estado antes de mutar. La misma decisión recupera el resultado original sin modificar la nota ni volver a afectar stock. Una decisión distinta devuelve `409`. Identificar la reversión por la venta y mantener unicidad en PostgreSQL.
 
 ## 3. Vínculo, transacciones y orden de bloqueos
@@ -55,5 +55,5 @@ Aplicar la [matriz de auditoría](contrato-datos-e-integridad.md#contrato-de-aud
 
 - PostgreSQL 17 con conexiones independientes. Probar dos meseros por la última unidad, dos líneas del mismo producto con y sin nota, lotes con categorías cruzadas, emisión concurrente con alta o baja del vínculo y borradores que cambian.
 - Reintentar emisión y cancelación, incluida una orden que ya tenía un retiro individual. Probar una comanda previa a la fase, artículo inactivo, reingreso que excede la cota y resolución concurrente idéntica o distinta.
-- Rechazar acceso de Mesero, permisos residuales y Administrador superusuario al resolver. Aceptar Gerente activo con PIN correcto. Comprobar rollback al fallar cualquier auditoría, incluidas filas de revisión, movimiento, comanda y saldo.
+- Rechazar acceso de Mesero, permisos residuales y cuentas administrativas sin `inventory.review_waste`. Aceptar Administrador y Gerente activos con permiso y PIN correcto. Comprobar rollback al fallar cualquier auditoría, incluidas filas de revisión, movimiento, comanda y saldo.
 - Verificar etiquetas, densidad, contadores, límites de consultas, HTML sin JavaScript y comportamiento offline. Registrar evidencia en el [índice de reportes](../../reports/fase-5/README.md).

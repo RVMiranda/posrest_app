@@ -49,7 +49,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO :"app_use
 SELECT format('REVOKE UPDATE, DELETE, TRUNCATE ON TABLE public.audit_auditevent FROM %I', :'app_user')
 WHERE to_regclass('public.audit_auditevent') IS NOT NULL\gexec
 SELECT format('REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE public.%I FROM %I', protected.name, :'app_user')
-FROM (VALUES ('inventory_inventorybalance'), ('inventory_inventorymovement')) AS protected(name)
+FROM (VALUES ('inventory_inventorybalance'), ('inventory_inventorymovement'), ('inventory_inventorywastereview')) AS protected(name)
 WHERE to_regclass('public.' || protected.name) IS NOT NULL\gexec
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO :"app_user";
 

@@ -23,13 +23,13 @@
    - El sistema valida el total de unidades por artículo en cada comanda y evita el descuento duplicado por línea. Los vínculos a artículos inactivos bloquean la emisión hasta que se resuelva la indisponibilidad.
 4. **Cancelaciones en estado de verificación gerencial:**
    - Cuando se cancela una entrada enviada o una orden que ya descontó unidades de un producto contable, se conserva el **motivo indicado** y esas unidades se registran como **merma en estado de verificación** (`pending_review`), sin regresar automáticamente al stock.
-   - El **Gerente** activo y autorizado resuelve con su **PIN operativo** si el registro se **confirma como merma** (sin reingreso) o si **regresa como stock** al almacén (`sale_reversal`). Cada revisión se refiere al descuento original; una comanda anterior a la integración solo genera revisión si existe ese descuento en el kardex.
+   - El **Administrador** o **Gerente** activo y autorizado resuelve con su **PIN operativo** si el registro se **confirma como merma** (sin reingreso) o si **regresa como stock** al almacén (`sale_reversal`). Cada revisión se refiere al descuento original; una comanda anterior a la integración solo genera revisión si existe ese descuento en el kardex.
 
 ## 2. Integración esperada con los módulos existentes
 
 | Módulo existente | Relación con `apps/inventory` |
 | --- | --- |
-| `apps/accounts` | Control de acceso mediante permisos granulares sincronizados por `sync_roles` (`Administrador` y `Gerente` gestionan inventario; el `Gerente` revisa y resuelve mermas en verificación; `Mesero` solo ve disponibilidad/agotado en Servicio sin acceder a costos ni ajustes) y servicio compartido de verificación de PIN operativo. |
+| `apps/accounts` | Control de acceso mediante permisos granulares sincronizados por `sync_roles` (`Administrador` y `Gerente` gestionan inventario y revisan/resuelven mermas en verificación; `Mesero` solo ve disponibilidad/agotado en Servicio sin acceder a costos ni ajustes) y servicio compartido de verificación de PIN operativo. |
 | `apps/audit` | Cada alta, edición, baja, entrada de almacén, merma, ajuste, descuento por comanda, registro de merma por verificar y resolución gerencial genera un `AuditEvent` en la misma transacción e instante operativo (`America/Mexico_City`). |
 | `apps/menu` | Vínculo opcional 1:1 desde `InventoryItem.menu_product` hacia `menu.Product` para productos contables. `apps/menu` no importa `apps/inventory`. |
 | `apps/orders` | Valida existencia al capturar, descuenta existencias al emitir comanda dentro de la misma transacción con bloqueo ordenado en PostgreSQL, registra merma en verificación al cancelar productos contables ya descontados y muestra badges de **Stock bajo** y **Agotado** en la pestaña Productos de Servicio. |

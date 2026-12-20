@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Revisión de mermas — POSRest{% endblock %}
+{% block content %}
+<section class="card">
+  <header class="card-header">
+    <h1>Revisión de mermas</h1>
+    <a class="btn btn-secondary" href="{% url 'inventory:index' %}">Volver a inventario</a>
+  </header>
+  <p>Por revisar <strong>{{ pending_count }}</strong></p>
+  <form method="get" class="table-actions">
+    <label for="review-status">Estado</label>
+    <select id="review-status" name="status">
+      {% for value, label in statuses %}<option value="{{ value }}"{% if status == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+      <option value="all"{% if status == 'all' %} selected{% endif %}>Todos</option>
+    </select>
+    <button class="btn btn-secondary" type="submit">Filtrar</button>
+  </form>
+  <div class="catalog-table inventory-table" tabindex="0" role="region" aria-label="Mermas por cancelación">
+    <table>
+      <thead><tr><th scope="col">Artículo</th><th scope="col">Orden</th><th scope="col">Motivo</th><th scope="col">Estado</th><th scope="col">Acción</th></tr></thead>
+      <tbody>
+        {% for review in page %}
+        <tr>
+          <th scope="row">{{ review.source_sale.item.name }} · {{ review.quantity|floatformat:0 }} piezas</th>
+          <td>#{{ review.source_sale.reference_order_id }} · {{ review.created_at|date:"d/m/Y H:i" }}</td>
+          <td>{{ review.reason_label }}<br>{{ review.created_by.get_username }}</td>
+          <td>{{ review.get_status_display }}{% if review.resolved_by %}<br>{{ review.resolved_by.get_username }}{% endif %}</td>
+          <td><a class="btn btn-secondary" href="{% url 'inventory:review_detail' review.pk %}">{% if review.status == 'pending_review' %}Revisar{% else %}Consultar{% endif %}</a></td>
+        </tr>
+        {% empty %}<tr><td colspan="5">No hay mermas con este estado.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% include "inventory/pagination.html" %}
+</section>
+{% endblock %}
