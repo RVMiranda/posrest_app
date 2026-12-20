@@ -167,6 +167,7 @@ def add_item_view(request: HttpRequest, order_id: int) -> HttpResponse:
     order = _order_for_view(request, order_id, "manage_pending_items")
     form = OrderItemForm(request.POST)
     htmx = request.headers.get("HX-Request") == "true"
+    status = 200
     if form.is_valid():
         try:
             add_order_item(actor=request.user, order_id=order_id, **_capture_fields(form))
@@ -174,6 +175,8 @@ def add_item_view(request: HttpRequest, order_id: int) -> HttpResponse:
             raise Http404("No se encontró la orden.") from exc
         except ValidationError as exc:
             _form_errors(form, exc)
+            if getattr(exc, "code", None) == "conflict":
+                status = 409
         else:
             if not htmx:
                 return redirect("orders:detail", order_id=order_id)
@@ -181,7 +184,7 @@ def add_item_view(request: HttpRequest, order_id: int) -> HttpResponse:
 
     order.refresh_from_db()
     template = "orders/order_panel.html" if htmx else "orders/detail.html"
-    return render(request, template, _order_context(request, order, form))
+    return render(request, template, _order_context(request, order, form), status=status)
 
 
 @never_cache

@@ -1,0 +1,2 @@
+<span id="product-stock-{{ product.pk }}" class="workspace-badge workspace-stock" data-stock-badge
+      data-state="{% if stock.unavailable %}cancelled{% else %}busy{% endif %}"{% if not stock.badge %} hidden{% endif %}>{{ stock.badge|default:"" }}</span>

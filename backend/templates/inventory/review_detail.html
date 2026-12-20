@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Merma por cancelación — POSRest{% endblock %}
+{% block content %}
+<section class="card card-narrow">
+  <h1>Merma por cancelación</h1>
+  <dl class="audit-metadata">
+    <dt>Artículo</dt><dd>{{ review.source_sale.item.name }} · {{ review.quantity|floatformat:0 }} piezas</dd>
+    <dt>Orden</dt><dd>#{{ review.source_sale.reference_order_id }}</dd>
+    <dt>Motivo</dt><dd>{{ review.reason_label }}</dd>
+    <dt>Registró</dt><dd>{{ review.created_by.get_username }} · {{ review.created_at|date:"d/m/Y H:i" }}</dd>
+    <dt>Estado</dt><dd>{{ review.get_status_display }}</dd>
+    {% if review.resolved_by %}
+    <dt>Resolvió</dt><dd>{{ review.resolved_by.get_username }} · {{ review.resolved_at|date:"d/m/Y H:i" }}</dd>
+    {% if review.resolution_note %}<dt>Nota</dt><dd>{{ review.resolution_note }}</dd>{% endif %}
+    {% endif %}
+  </dl>
+  {% if review.status == 'pending_review' %}
+  <form method="post">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <button class="btn btn-primary" type="submit">Confirmar decisión</button>
+  </form>
+  {% elif form.errors %}
+    {% for error in form.non_field_errors %}<p role="alert">{{ error }}</p>{% endfor %}
+    {% for error in form.raw_pin.errors %}<p role="alert">{{ error }}</p>{% endfor %}
+  {% endif %}
+  <p><a href="{% url 'inventory:reviews' %}">Volver a la bandeja</a></p>
+</section>
+{% endblock %}

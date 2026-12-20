@@ -17,7 +17,7 @@ El [contrato de datos e integridad](fase-5/contrato-datos-e-integridad.md) defin
 1. **Dependencias acíclicas.** Inventario depende de Cuentas, Auditoría y Menú. Órdenes consume Inventario. La transferencia del modelo de intentos usa dependencias históricas de migración y conserva una única tabla.
 2. **Normalización y saldo.** Proveedor, artículo, proyección de saldo, movimiento y revisión tienen identidades y responsabilidades propias. El kardex conserva instantáneas históricas y la única proyección de stock se actualiza junto al movimiento mediante una operación controlada en PostgreSQL.
 3. **Concurrencia.** Bloquear las filas por etapas y en orden de PK dentro de cada conjunto. La emisión valida existencias agrupadas por artículo y registra un descuento por línea. Cada revisión y reversión se vinculan a una venta de origen.
-4. **Autorización y auditoría.** Validar rol y permiso en servidor. Mermas, ajustes negativos y resoluciones exigen PIN propio compartido. La resolución operativa pertenece al Gerente. Los eventos se confirman en la misma transacción e instante que su operación.
+4. **Autorización y auditoría.** Validar rol y permiso en servidor. Mermas, ajustes negativos y resoluciones exigen PIN propio compartido. La resolución operativa pertenece a Administrador y Gerente autorizados. Los eventos se confirman en la misma transacción e instante que su operación.
 5. **Exactitud e idempotencia.** Validar escalas, cotas finitas y signos, y conservar el resultado de una intención idéntica. La comparación de existencias usa decimales y cantidades enteras para piezas.
 6. **Operación local.** Django Templates con estilos propios, scripts locales y formularios HTML completos.
 

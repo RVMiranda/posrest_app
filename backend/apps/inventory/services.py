@@ -19,9 +19,12 @@ from .models import (
     InventoryBalance,
     InventoryItem,
     InventoryMovement,
+    ItemType,
+    MeasurementUnit,
     MovementType,
     Supplier,
 )
+from .selectors import lock_menu_products
 
 CATALOG = {
     Supplier: ("supplier", "name", "inventory_supplier_unique_name"),
@@ -51,7 +54,7 @@ def _version(instance, expected):
         raise ValidationError("El registro cambió. Recarga los datos antes de continuar.", code="conflict")
 
 
-def _audit_catalog(actor, instance, action, previous=None):
+def _audit_catalog(actor, instance, action, previous=None, *, extra_metadata=None):
     entity, _, _ = CATALOG[type(instance)]
     metadata = {"name": instance.name} if isinstance(instance, Supplier) else {
         "code": instance.code, "item_type": instance.item_type, "unit": instance.unit,
@@ -59,7 +62,7 @@ def _audit_catalog(actor, instance, action, previous=None):
     record_audit_event(
         actor_id=actor.pk, action=f"{entity}_{action}", entity_type=entity, entity_id=instance.pk,
         occurred_at=instance.updated_at, previous_state=previous,
-        new_state="active" if instance.is_active else "inactive", metadata=metadata,
+        new_state="active" if instance.is_active else "inactive", metadata=metadata | (extra_metadata or {}),
     )
 
 
@@ -109,6 +112,8 @@ def save_item(
     if supplier_id and supplier_id != item.supplier_id:
         if not Supplier.objects.select_for_update(no_key=True).filter(pk=supplier_id, is_active=True).exists():
             raise ValidationError({"supplier": "Selecciona un proveedor activo."})
+    if item.menu_product_id is not None and (item_type != ItemType.COUNTABLE or unit != MeasurementUnit.PIECE):
+        raise ValidationError("Quita el vínculo con el menú antes de cambiar el tipo o la unidad.", code="conflict")
     if unit == "piece" and threshold != threshold.to_integral_value():
         raise ValidationError({"min_stock_threshold": "Las piezas requieren un umbral entero."})
     values = {
@@ -116,6 +121,42 @@ def save_item(
         "unit_cost": cost, "min_stock_threshold": threshold, "supplier_id": supplier_id,
     }
     return _apply_catalog_values(item, actor, values)
+
+
+@transaction.atomic
+def set_menu_product_link(*, actor, item_id, menu_product_id, expected_updated_at):
+    require_access(actor, "manage_inventory")
+    observed = InventoryItem.objects.only("menu_product_id").get(pk=item_id).menu_product_id
+    products, categories = lock_menu_products({pk for pk in (observed, menu_product_id) if pk is not None})
+    item = _catalog_instance(InventoryItem, item_id, expected_updated_at)
+    previous_id = item.menu_product_id
+    if previous_id == menu_product_id:
+        return item
+    if previous_id != observed:
+        raise ValidationError("El vínculo cambió. Recarga el artículo antes de editarlo.", code="conflict")
+    if menu_product_id is not None:
+        product = products.get(menu_product_id)
+        if item.item_type != ItemType.COUNTABLE or item.unit != MeasurementUnit.PIECE:
+            raise ValidationError({"menu_product": "El artículo debe ser contable y medirse en piezas."})
+        if product is None or not product.is_active or not categories[product.category_id]:
+            raise ValidationError({"menu_product": "Selecciona un producto de una categoría activa."})
+        if InventoryItem.objects.filter(menu_product_id=menu_product_id).exists():
+            raise ValidationError("El producto ya está vinculado a otro artículo.", code="conflict")
+    item.menu_product_id = menu_product_id
+    item.updated_at = timezone.now()
+    try:
+        with transaction.atomic():
+            item.save(update_fields=["menu_product", "updated_at"])
+    except DatabaseError as exc:
+        if getattr(exc.__cause__, "sqlstate", None) != "PI001":
+            raise
+        raise ValidationError("El vínculo tiene ventas históricas y se debe conservar.", code="conflict") from exc
+    state = "active" if item.is_active else "inactive"
+    metadata = {key: pk for key, pk in (
+        ("previous_menu_product_id", previous_id), ("new_menu_product_id", menu_product_id),
+    ) if pk is not None}
+    _audit_catalog(actor, item, "updated", state, extra_metadata=metadata)
+    return item
 
 
 def _catalog_instance(model, pk, expected):

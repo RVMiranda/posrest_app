@@ -82,19 +82,24 @@
           </div>
         </form>
         <div class="workspace-grid workspace-product-grid">
-          {% for product, matches in products %}
-          <div class="workspace-product" data-product-name="{{ product.name }}" data-product-category="{{ product.category_id }}"
+          {% for product, matches, stock in products %}
+          <div class="workspace-product" data-product-id="{{ product.pk }}" data-product-name="{{ product.name }}" data-product-category="{{ product.category_id }}"
+               data-unavailable="{% if stock.unavailable %}true{% else %}false{% endif %}"
                {% if not matches %}hidden{% endif %} :hidden="!matches($el)">
             {% if can_capture %}
             <form method="post" action="{% url 'orders:workspace_add' order.pk 'add' %}{{ workspace_suffix }}">
               {% csrf_token %}
               <input type="hidden" name="product" value="{{ product.pk }}">
-              <button id="product-{{ product.pk }}" type="submit" class="workspace-tile" aria-label="Agregar {{ product.name }} por {{ product.price|floatformat:2 }} pesos">
+              <button id="product-{{ product.pk }}" type="submit" class="workspace-tile" aria-label="Agregar {{ product.name }} por {{ product.price|floatformat:2 }} pesos"
+                aria-describedby="product-stock-{{ product.pk }}"{% if stock.unavailable %} disabled{% endif %}>
                 <strong>{{ product.name }}</strong><span class="workspace-price">${{ product.price|floatformat:2 }}</span>
+                {% include "orders/workspace_product_badge.html" %}
               </button>
             </form>
             {% else %}
-            <div class="workspace-tile"><strong>{{ product.name }}</strong><span class="workspace-price">${{ product.price|floatformat:2 }}</span></div>
+            <div class="workspace-tile"><strong>{{ product.name }}</strong><span class="workspace-price">${{ product.price|floatformat:2 }}</span>
+              {% include "orders/workspace_product_badge.html" %}
+            </div>
             {% endif %}
           </div>
           {% endfor %}

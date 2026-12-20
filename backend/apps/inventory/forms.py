@@ -5,8 +5,17 @@ from django.core.validators import RegexValidator
 from django.db.models import Q
 
 from apps.audit.contracts import INVENTORY_WASTE_REASONS
+from apps.menu.models import Product
 
-from .models import MAX_COST, MAX_STOCK, InventoryItem, ItemType, MovementType, Supplier
+from .models import (
+    MAX_COST,
+    MAX_STOCK,
+    InventoryItem,
+    ItemType,
+    MovementType,
+    ReviewStatus,
+    Supplier,
+)
 
 
 class CatalogForm(forms.ModelForm):
@@ -37,6 +46,30 @@ class ItemForm(CatalogForm):
 
 class CatalogStateForm(forms.Form):
     expected_updated_at = forms.DateTimeField(widget=forms.HiddenInput)
+
+
+class MenuLinkForm(CatalogStateForm):
+    menu_product = forms.ModelChoiceField(
+        label="Producto del menú", queryset=Product.objects.none(), required=False, empty_label="Sin vínculo",
+    )
+
+    def __init__(self, *args, item, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.initial.update(expected_updated_at=item.updated_at.isoformat(), menu_product=item.menu_product_id)
+        self.fields["menu_product"].queryset = Product.objects.filter(
+            Q(is_active=True, category__is_active=True, inventoryitem__isnull=True) | Q(pk=item.menu_product_id),
+        ).order_by("name", "pk")
+
+
+class WasteResolutionForm(forms.Form):
+    status = forms.ChoiceField(label="Decisión", choices=[("", "Selecciona una decisión"),
+        (ReviewStatus.WASTE, "Confirmar merma"), (ReviewStatus.RESTOCKED, "Reingresar al almacén")])
+    notes = forms.CharField(label="Nota operativa", max_length=255, required=False, widget=forms.Textarea(attrs={"rows": 2}))
+    raw_pin = forms.CharField(
+        label="PIN operativo", max_length=6, strip=False,
+        validators=[RegexValidator(r"\A[0-9]{4,6}\Z", "Introduce de 4 a 6 dígitos.")],
+        widget=forms.PasswordInput(attrs={"inputmode": "numeric", "autocomplete": "off"}),
+    )
 
 
 class InventoryFilterForm(forms.Form):
@@ -79,4 +112,4 @@ class MovementForm(forms.Form):
             )
             self.fields["quantity"].label = "Existencia objetivo"
             self.fields["raw_pin"].help_text = "Obligatorio cuando el ajuste reduce la existencia."
-        self.order_fields(["idempotency_key", "expected_revision", "quantity", "reason_code", "raw_pin", "notes"])
+        self.order_fields(["idempotency_key", "expected_revision", "quantity", "reason_code", "notes", "raw_pin"])

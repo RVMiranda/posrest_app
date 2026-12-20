@@ -9,6 +9,7 @@ from django.views.decorators.debug import sensitive_variables
 
 from apps.accounts.security import verify_operator_pin
 from apps.audit.contracts import ITEM_CANCELLATION_REASONS, ORDER_REOPEN_REASONS
+from apps.inventory.sales import review_cancelled_sales
 
 from .models import (
     MAX_ORDER_TOTAL,
@@ -423,6 +424,8 @@ def cancel_order(*, actor, order_id, raw_pin, reason_code):
         amount = payment_balance(order)["total"]
         for payment in order.payments.select_for_update().filter(status=PaymentRecordStatus.PENDING).order_by("pk"):
             _void_payment(actor, order, payment, reason_code, now)
+        line_ids = list(order.items.select_for_update().filter(kitchen_ticket__isnull=False).order_by("pk")
+                        .values_list("pk", flat=True))
         previous = order.status
         order.status = OrderStatus.CANCELLED
         order.cancelled_at = now
@@ -431,4 +434,5 @@ def cancel_order(*, actor, order_id, raw_pin, reason_code):
         _save_order(order, now, "status", "cancelled_at", "cancelled_by", "cancellation_reason_code")
         _audit(actor, order, order, "order_cancelled", now, previous, OrderStatus.CANCELLED,
                {"table_id": order.table_id, "amount": f"{amount:.2f}"}, reason_code=reason_code)
+        review_cancelled_sales(actor=actor, order_id=order.pk, line_ids=line_ids, reason_code=reason_code, instant=now)
         return order

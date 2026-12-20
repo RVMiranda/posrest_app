@@ -1,4 +1,11 @@
 <div id="workspace" data-order="{{ order.pk|default:'' }}">
   {% if tab == "tables" %}{% include "orders/workspace_tables.html" %}{% endif %}
+  {% if tab == "products" %}
+  <template id="workspace-product-statuses">
+    {% for product_id, stock in product_statuses %}
+    <span data-product-id="{{ product_id }}" data-unavailable="{% if stock.unavailable %}true{% else %}false{% endif %}">{{ stock.badge|default:"" }}</span>
+    {% endfor %}
+  </template>
+  {% endif %}
   {% include "orders/workspace_panel.html" %}
 </div>

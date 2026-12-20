@@ -13,6 +13,8 @@ class AuditAction:
     requires_all_metadata: bool = False
     preserves_state: bool = False
     forbids_order_id: bool = False
+    requires_order_id: bool = False
+    optional_metadata_types: dict[str, type] = field(default_factory=dict)
 
 
 ITEM_CANCELLATION_REASONS = {
@@ -41,7 +43,7 @@ INVENTORY_WASTE_REASONS = {
 }
 
 
-def inventory_catalog_actions(entity, labels, metadata):
+def inventory_catalog_actions(entity, labels, metadata, *, update_metadata=None):
     active = frozenset({"active"})
     inactive = frozenset({"inactive"})
     either = active | inactive
@@ -55,6 +57,7 @@ def inventory_catalog_actions(entity, labels, metadata):
         f"{entity}_{action}": AuditAction(
             label, entity, *transitions[action], metadata_types=metadata,
             requires_all_metadata=True, preserves_state=action == "updated", forbids_order_id=True,
+            optional_metadata_types=(update_metadata or {}) if action == "updated" else {},
         )
         for action, label in labels.items()
     }
@@ -77,10 +80,31 @@ AUDIT_ACTIONS = {
     **inventory_catalog_actions("inventory_item", {
         "created": "Alta de artículo", "updated": "Edición de artículo",
         "deactivated": "Baja de artículo", "reactivated": "Reactivación de artículo",
-    }, {"code": str, "item_type": str, "unit": str}),
+    }, {"code": str, "item_type": str, "unit": str}, update_metadata={
+        "previous_menu_product_id": int, "new_menu_product_id": int,
+    }),
     "inventory_entry_recorded": inventory_movement_action("Entrada de inventario"),
     "inventory_waste_recorded": inventory_movement_action("Merma de inventario", reasons_required=True),
     "inventory_adjustment_recorded": inventory_movement_action("Ajuste de inventario", reasons_required=True),
+    "inventory_sale_deducted": AuditAction(
+        "Descuento por comanda", "inventory_movement", requires_order_id=True, requires_all_metadata=True,
+        metadata_types={"item_id": int, "order_item_id": int, "quantity_delta": str, "stock_after": str},
+    ),
+    "inventory_waste_review_created": AuditAction(
+        "Merma enviada a revisión", "inventory_waste_review", new_states=frozenset({"pending_review"}),
+        reasons=ITEM_CANCELLATION_REASONS, requires_order_id=True, requires_all_metadata=True,
+        metadata_types={"source_sale_id": int, "quantity": str},
+    ),
+    "inventory_waste_confirmed": AuditAction(
+        "Merma confirmada", "inventory_waste_review", previous_states=frozenset({"pending_review"}),
+        new_states=frozenset({"confirmed_waste"}), requires_order_id=True, requires_all_metadata=True,
+        metadata_types={"source_sale_id": int, "quantity": str},
+    ),
+    "inventory_sale_reversed": AuditAction(
+        "Reingreso de unidades", "inventory_waste_review", previous_states=frozenset({"pending_review"}),
+        new_states=frozenset({"restocked"}), requires_order_id=True, requires_all_metadata=True,
+        metadata_types={"source_sale_id": int, "movement_id": int, "quantity_delta": str, "stock_after": str},
+    ),
     "table_created": AuditAction(
         label="Alta de mesa",
         entity_type="table",
