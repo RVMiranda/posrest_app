@@ -218,7 +218,7 @@ class AccountsAuthorizationAndAuditTests(TestCase):
         }
         for permissions in expected.values():
             permissions.update(order_permissions)
-        expected["Administrador"].add("reopen_order")
+        expected["Administrador"].update({"reopen_order", "void_settled_payment"})
         expected["Gerente"].update({"reopen_order", "void_settled_payment"})
         # An empty role catalog represents a fresh installation after migrations.
         separate_group = Group.objects.create(name="Personal")

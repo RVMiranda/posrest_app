@@ -4,8 +4,8 @@
 
 | Rol | Alcance definido |
 | --- | --- |
-| Administrador | Es el **único rol con acceso a Django Admin**. Ejerce los permisos funcionales de administración. La anulación de pagos liquidados está reservada al Gerente. Solo un administrador puede asignar ese rol. El acceso a servicios externos se maneja por separado con las credenciales entregadas al cliente. |
-| Gerente | Puede autorizar altas y bajas de usuarios y administrar personal, inventario y nómina. Es el único rol que puede anular un pago liquidado. El detalle de personal, inventario y nómina sigue por validar. |
+| Administrador | Es el **único rol con acceso a Django Admin** (consulta de solo lectura sobre modelos operativos). Ejerce acceso completo a los permisos funcionales del sistema, incluidos historial de cobros, anulación de pagos liquidados con PIN y revisión de mermas. Solo un administrador puede asignar ese rol. El acceso a servicios externos se maneja por separado con las credenciales entregadas al cliente. |
+| Gerente | Puede autorizar altas y bajas de usuarios y administrar personal, inventario, revisión de mermas, historial de cobros y anulación de pagos liquidados con PIN. El detalle de nómina sigue por validar. |
 | Mesero | Puede tomar órdenes, agregar y quitar productos, cerrar la cuenta para detener nuevos pedidos y cobrar una cuenta abierta o cerrada con su PIN. Puede cancelar entradas, reservas y órdenes dentro de su alcance con su propio PIN y motivo de catálogo. |
 
 El cliente confirmó el 28 de noviembre de 2026 que el mesero puede registrar el cobro de una cuenta abierta. El alcance actual prescinde de un rol específico de caja. Un futuro rol `Cajero` requerirá una definición nueva de permisos.

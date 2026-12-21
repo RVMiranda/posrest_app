@@ -10,8 +10,8 @@ Este documento concentra las observaciones no bloqueantes detectadas durante la 
 
 | # | Tema | Estado actual en PR 3 | Decisión pendiente |
 | --- | --- | --- | --- |
-| 1 | Acceso a `/orders/payments/history/` | La vista exige `orders.void_settled_payment`, por lo que únicamente el rol `Gerente` puede consultar el historial de cobros (ni `Administrador` ni `Mesero` tienen acceso). | Confirmar si `Administrador` debe poder consultar `/orders/payments/history/` en solo lectura (separando un permiso de consulta) o si permanece reservado exclusivamente al `Gerente`. |
-| 2 | Consulta de subpagos en Django Admin | `Order`, `OrderItem`, `KitchenTicket` y `KitchenPrintAttempt` están registrados en solo lectura en `apps/orders/admin.py`; `OrderPayment`, `OrderPaymentItem` y `OperatorPinAttempt` no están registrados. | Confirmar si el `Administrador` necesitará consultar `OrderPayment` y `OrderPaymentItem` en modo solo lectura dentro de Django Admin para soporte técnico o si basta con las vistas operativas y `/audit/`. |
+| 1 | Acceso a `/orders/payments/history/` y anulación de pagos liquidados | **Resuelto (21 de diciembre de 2026):** el PM confirmó que `Administrador` debe tener acceso completo a los módulos operativos. Se asignó `orders.void_settled_payment` también a `Administrador` (junto a `Gerente`), habilitando `/orders/payments/history/` y la anulación con PIN. | Cerrado. |
+| 2 | Consulta de subpagos en Django Admin | **Resuelto (21 de diciembre de 2026):** `OrderPayment` y `OrderPaymentItem` registrados en `apps/orders/admin.py` bajo `ReadOnlyOrdersAdmin` (solo lectura para `Administrador`). | Cerrado. |
 | 3 | Activación por defecto de retiros enviados | `ORDER_SENT_ITEM_CANCELLATION_ENABLED = True` en `config/settings/base.py` tras confirmarse con el cliente las cancelaciones y sus motivos de catálogo, siempre protegido por PIN operativo y auditoría. | Confirmar antes del paso a producción si el retiro de entradas enviadas se mantiene activo para `Mesero`, `Gerente` y `Administrador` o si requiere restricción adicional por rol o por ventana de tiempo. |
 
 ## 2. Puntos pendientes de confirmación con el cliente
