@@ -52,6 +52,12 @@ El script:
 4. Verifica tablas y conteo de usuarios restaurados.
 5. Elimina siempre la base temporal y el archivo temporal en el bloque `finally`.
 
+### Ensayo de recuperación con roles separados
+
+Para validar un respaldo que contiene Inventario, confirma que el clúster de prueba tiene los roles globales de origen y `posrest_inventory_writer`. Los respaldos de una base no incluyen esos roles. Crea una base desechable vacía, conéctate como rol de inicialización y ejecuta `pg_restore --exit-on-error` conservando propietarios y ACL. Aplica `init-roles.sh` **después** de restaurar. Si se aplica antes, los privilegios por defecto del rol de inicialización pueden conceder escritura al crear las tablas durante `pg_restore`. Completa la sincronización y valida los permisos antes de habilitar conexiones de la aplicación.
+
+Comprueba que `inventory_post_movement`, `inventory_post_sale`, `inventory_open_waste_review` e `inventory_resolve_waste_review` pertenecen al rol interno, y que la cuenta cotidiana conserva lectura y ejecución con el DML directo revocado para saldo, kardex y revisiones. Verifica los triggers del kardex y los triggers diferidos que vinculan un reingreso con su revisión. Contrasta el saldo y su revisión con los movimientos, confirma que se conserva el contador de PIN y aplica una migración de prueba como migrador en la misma copia aislada.
+
 ## 3. Pendientes por confirmar con el cliente
 
 - Frecuencia de respaldo (RPO) y tiempo máximo de recuperación (RTO).

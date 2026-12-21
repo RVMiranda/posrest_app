@@ -1,0 +1,5 @@
+{% csrf_token %}
+<input type="hidden" name="expected_updated_at" value="{{ record.updated_at.isoformat }}">
+<button type="submit" class="btn btn-secondary" name="state" value="{{ record.is_active|yesno:'inactive,active' }}">
+  {{ record.is_active|yesno:"Desactivar,Reactivar" }}
+</button>

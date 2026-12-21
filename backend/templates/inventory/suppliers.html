@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Proveedores — POSRest{% endblock %}
+{% block content %}
+<section class="card">
+  <header class="card-header">
+    <h1>Proveedores</h1>
+    <div class="table-actions">
+      <a class="btn btn-secondary" href="{% url 'inventory:index' %}">Volver a inventario</a>
+      {% if can_manage %}<a class="btn btn-primary" href="{% url 'inventory:supplier_new' %}">Nuevo proveedor</a>{% endif %}
+    </div>
+  </header>
+  <div class="catalog-table" tabindex="0" role="region" aria-label="Listado de proveedores">
+    <table>
+      <thead><tr><th scope="col">Proveedor</th><th scope="col">Contacto operativo</th><th scope="col">Estado</th>{% if can_manage %}<th scope="col">Acciones</th>{% endif %}</tr></thead>
+      <tbody>
+        {% for supplier in page %}
+          <tr>
+            <th scope="row">{{ supplier.name }}</th><td>{{ supplier.contact_info|default:"—" }}</td><td>{{ supplier.is_active|yesno:"Activo,Inactivo" }}</td>
+            {% if can_manage %}
+            <td><div class="table-actions">
+              <a class="btn btn-secondary" href="{% url 'inventory:supplier_edit' supplier.pk %}">Editar</a>
+              <form method="post" action="{% url 'inventory:supplier_state' supplier.pk %}">
+                {% include "inventory/state_fields.html" with record=supplier %}
+              </form>
+            </div></td>
+            {% endif %}
+          </tr>
+        {% empty %}<tr><td colspan="{% if can_manage %}4{% else %}3{% endif %}">Todavía no hay proveedores.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% include "inventory/pagination.html" %}
+</section>
+{% endblock %}

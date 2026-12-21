@@ -6,7 +6,7 @@
 <section class="card">
   <h1>Bitácora de auditoría</h1>
   <p>Fecha operativa de Ciudad de México.</p>
-  <form method="get" action="{% url 'audit:event_list' %}">
+  <form class="audit-filters" method="get" action="{% url 'audit:event_list' %}">
     {{ form.non_field_errors }}
     {% for field in form.visible_fields %}
     <p>
@@ -23,6 +23,7 @@
 
 {% if events %}
 <section class="card">
+  <div class="catalog-table">
   <table>
     <thead>
       <tr>
@@ -51,7 +52,7 @@
           {% if event.metadata %}
           <details>
             <summary>Datos del evento</summary>
-            <dl>
+            <dl class="audit-metadata">
               {% for key, value in event.metadata.items %}
               <dt>{{ key }}</dt>
               <dd>{{ value }}</dd>
@@ -64,6 +65,7 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
   {% if next_query %}
   <div class="actions">
     <a class="btn btn-secondary" href="?{{ next_query }}">Página siguiente</a>

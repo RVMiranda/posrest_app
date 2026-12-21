@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Kardex — POSRest{% endblock %}
+{% block content %}
+<section class="card">
+  <header class="card-header">
+    <h1>Kardex de {{ item.name }}</h1>
+    <a class="btn btn-secondary" href="{% url 'inventory:index' %}">Volver a inventario</a>
+  </header>
+  <p>{{ item.code }} · Existencia <strong>{{ item.balance.stock_quantity|floatformat:"-3" }} {{ item.get_unit_display }}</strong></p>
+  <div class="catalog-table inventory-table" tabindex="0" role="region" aria-label="Historial de movimientos">
+    <table>
+      <thead><tr><th scope="col">Fecha y hora</th><th scope="col">Movimiento</th><th scope="col">Cantidad</th><th scope="col">Saldo</th><th scope="col">Costo unitario</th><th scope="col">Operador y motivo</th></tr></thead>
+      <tbody>
+        {% for movement in page %}
+          <tr>
+            <td>{{ movement.occurred_at|date:"d/m/Y H:i" }}</td>
+            <th scope="row">{{ movement.get_movement_type_display }}</th>
+            <td>{{ movement.quantity_delta|floatformat:"-3" }} {{ movement.get_unit_display }}</td>
+            <td>{{ movement.stock_after|floatformat:"-3" }}</td>
+            <td>${{ movement.unit_cost_snapshot|floatformat:2 }}</td>
+            <td>{{ movement.actor.get_username }}{% if movement.reason_label %}<br>{{ movement.reason_label }}{% endif %}</td>
+          </tr>
+        {% empty %}<tr><td colspan="6">Todavía no hay movimientos.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% include "inventory/pagination.html" %}
+</section>
+{% endblock %}

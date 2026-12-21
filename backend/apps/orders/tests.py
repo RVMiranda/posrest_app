@@ -132,6 +132,20 @@ class OrderIntegrityTests(TransactionTestCase):
             cursor.execute("UPDATE orders_orderitem SET unit_price_snapshot = 'NaN'::numeric WHERE id = %s", [item.pk])
         self.assertEqual(error.exception.__cause__.diag.constraint_name, "orders_item_finite_price")
 
+    def test_parallel_workspace_capture_merges_and_audits_without_lost_units(self):
+        order = open_order(actor=self.waiter, table_id=self.table.pk)
+
+        def tap(actor):
+            return add_order_item(
+                actor=actor, order_id=order.pk, product_id=self.product.pk, quantity=1, merge_draft=True,
+            ).pk
+
+        self.assertEqual(len(set(self._race(tap, tap))), 1)
+        item = order.items.get()
+        self.assertEqual(item.quantity, 2)
+        self.assertEqual(AuditEvent.objects.filter(action="item_added").count(), 1)
+        self.assertEqual(AuditEvent.objects.filter(action="item_updated").count(), 1)
+
     def test_parallel_capture_and_catalog_changes_preserve_price_and_existing_entries(self):
         order = open_order(actor=self.waiter, table_id=self.table.pk)
 
@@ -367,6 +381,39 @@ class OrderWebTests(TestCase):
         cls.other = make_operator("otro_mesero_prueba", User.Role.WAITER)
         cls.table, _, cls.product = make_catalog(cls.manager)
         cls.order = open_order(actor=cls.waiter, table_id=cls.table.pk)
+
+    def test_workspace_note_split_and_versioned_emission(self):
+        self.client.force_login(self.waiter)
+        add = reverse("orders:workspace_add", args=[self.order.pk, "add"]) + "?workspace=products"
+        for _ in range(2):
+            self.assertEqual(self.client.post(add, {"product": self.product.pk}).status_code, 302)
+        draft = self.order.items.get()
+        note_url = reverse("orders:workspace_item", args=[self.order.pk, draft.pk, "note"]) + "?workspace=products"
+        stale_version = draft.updated_at.isoformat()
+        note = {"expected_updated_at": stale_version, "notes": "Sin hielo"}
+        self.assertEqual(self.client.post(note_url, note, HTTP_HX_REQUEST="true").status_code, 200)
+        self.assertEqual(self.client.post(note_url, note).status_code, 409)
+        draft.refresh_from_db()
+        self.assertEqual((draft.quantity, draft.notes), (1, ""))
+        special = self.order.items.exclude(pk=draft.pk).get()
+        self.assertEqual((special.quantity, special.notes, special.unit_price_snapshot), (1, "Sin hielo", draft.unit_price_snapshot))
+        emission = reverse("orders:ticket_emit", args=[self.order.pk]) + "?workspace=products"
+        payload = {"item_ids": [draft.pk], "idempotency_key": str(uuid4()), f"version_{draft.pk}": stale_version}
+        self.assertContains(self.client.post(emission, payload), "La selección ya cambió", status_code=409)
+        payload[f"version_{draft.pk}"] = draft.updated_at.isoformat()
+        result = self.client.post(emission, payload, follow=True)
+        self.assertContains(result, "Confirmar que salió el ticket")
+        self.assertEqual(self.client.post(emission, payload).status_code, 302)
+        self.assertEqual(self.order.tickets.count(), 1)
+        self.assertFalse(self.order.tickets.get().print_attempts.exists())
+
+    def test_workspace_checks_authorization_on_deep_links_and_posts(self):
+        self.client.force_login(self.other)
+        self.assertContains(self.client.get(reverse("orders:board"), {"table": self.table.pk}), "fuera de tu alcance")
+        self.assertEqual(self.client.get(reverse("orders:board"), {"order": self.order.pk}).status_code, 403)
+        url = reverse("orders:workspace_add", args=[self.order.pk, "add"])
+        self.assertEqual(self.client.post(url, {"product": self.product.pk}).status_code, 403)
+        self.assertFalse(self.order.items.exists())
 
     def test_htmx_capture_html_edit_and_print_flow_with_csrf(self):
         client = Client(enforce_csrf_checks=True)

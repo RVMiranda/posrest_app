@@ -65,7 +65,7 @@
         </tbody>
       </table>
     </div>
-    <p><strong>Total de la orden</strong> {{ total|floatformat:2 }}</p>
+    <p><strong>{% if order.status == "cancelled" %}Total histórico{% else %}Total de la orden{% endif %}</strong> {{ total|floatformat:2 }}</p>
     {% if can_emit and has_drafts %}
     <button class="btn btn-primary" form="emit-ticket" type="submit">Emitir comanda</button>
     {% endif %}
@@ -82,6 +82,7 @@
     </form>
   </section>
   {% endif %}
+  {% include 'orders/payment_panel.html' %}
   {% if tickets %}
   <section class="card">
     <h2>Comandas</h2>

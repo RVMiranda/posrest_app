@@ -40,6 +40,9 @@ docker compose -f compose.yaml -f compose.prod.yaml --env-file .env.prod config 
 # Levantar base de datos (y aprovisionar roles en primer arranque)
 docker compose -f compose.yaml -f compose.prod.yaml --env-file .env.prod up -d db --wait
 
+# Al incorporar Inventario a un volumen existente, preparar su rol interno antes de la migración aprobada
+docker compose -f compose.yaml -f compose.prod.yaml --env-file .env.prod exec -T db sh /docker-entrypoint-initdb.d/01-init-roles.sh
+
 # Aplicar migraciones con la credencial dedicada (migrator)
 docker compose -f compose.yaml -f compose.prod.yaml --env-file .env.prod --profile ops run --rm --build migrate
 
@@ -53,6 +56,7 @@ docker compose -f compose.yaml -f compose.prod.yaml --env-file .env.prod exec we
 - Con `POSTGRES_APP_USER` (`web`): `manage.py check`, `/health/` y lecturas/escrituras DML funcionan normalmente, mientras que un intento de `CREATE TABLE` es rechazado por PostgreSQL (`permission denied for schema public`).
 - Con `POSTGRES_MIGRATOR_USER` (`--profile ops run --rm migrate`), la credencial dedicada aplica las migraciones. Compose pasa a `migrate` el nombre del rol cotidiano como `POSTGRES_AUDIT_RUNTIME_ROLE` para restringir la tabla de auditoría a consultas e inserciones.
 - En la bitácora, el rol cotidiano carece de `UPDATE`, `DELETE` y `TRUNCATE`. Una reejecución autorizada de `init-roles.sh` conserva esa excepción. Ver [reporte de Fase 2](../reports/fase-2/README.md).
+- El rol interno `posrest_inventory_writer` es `NOLOGIN` y posee las rutinas de saldo, kardex y revisión de mermas. El rol cotidiano consulta las tres tablas y ejecuta las operaciones autorizadas. `init-roles.sh` restaura estas excepciones al reaplicar los permisos generales. En desarrollo, una sola credencial ejecuta la aplicación y las migraciones. La separación efectiva se verifica en un entorno de prueba con configuración de producción.
 
 ## 3. Pendiente para servidor físico Windows (fase de despliegue)
 

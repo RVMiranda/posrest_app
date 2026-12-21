@@ -287,8 +287,8 @@ class MenuWebTests(TestCase):
             *Permission.objects.filter(content_type__app_label="menu", codename__in=["manage_menu", "toggle_availability"]),
         )
         self.client.force_login(self.waiter)
-        dashboard = self.client.get(reverse("accounts:dashboard"))
-        self.assertContains(dashboard, reverse("menu:list"))
+        dashboard = self.client.get(reverse("accounts:dashboard"), follow=True)
+        self.assertNotContains(dashboard, reverse("menu:list"))
         self.assertNotContains(dashboard, "Administrar menú")
         listing = self.client.get(reverse("menu:list"))
         self.assertContains(listing, "Ensalada")

@@ -33,6 +33,8 @@ def _validate_details(
         raise ValidationError("Estado de auditoría inválido para la acción.")
     if previous_state not in definition.previous_states or new_state not in definition.new_states:
         raise ValidationError("Estado de auditoría inválido para la acción.")
+    if definition.preserves_state and previous_state != new_state:
+        raise ValidationError("La acción de auditoría debe conservar el estado.")
     if reason_code is not None and not isinstance(reason_code, str):
         raise ValidationError("Motivo inválido para la acción de auditoría.")
     if (definition.reasons and reason_code not in definition.reasons) or (
@@ -40,12 +42,17 @@ def _validate_details(
     ):
         raise ValidationError("Motivo inválido para la acción de auditoría.")
     # Producers declare a narrow, flat schema of non-sensitive scalar values.
-    if not isinstance(metadata, dict) or any(
+    if not isinstance(metadata, dict) or (
+        definition.requires_all_metadata and not definition.metadata_types.keys() <= metadata.keys()
+    ):
+        raise ValidationError("Datos de auditoría no permitidos.")
+    allowed_types = definition.metadata_types | definition.optional_metadata_types
+    if any(
         not isinstance(key, str)
         or key.casefold().replace("_", "").replace("-", "") in SENSITIVE_KEYS
-        or key not in definition.metadata_types
+        or key not in allowed_types
         or type(value) not in (str, int, bool)
-        or type(value) is not definition.metadata_types[key]
+        or type(value) is not allowed_types[key]
         for key, value in metadata.items()
     ):
         raise ValidationError("Datos de auditoría no permitidos.")
@@ -85,6 +92,10 @@ def record_audit_event(
             raise ValidationError("Actor de auditoría inválido.")
         if not _valid_identifier(entity_id) or (order_id is not None and not _valid_identifier(order_id)):
             raise ValidationError("Referencia de auditoría inválida.")
+        if definition.forbids_order_id and order_id is not None:
+            raise ValidationError("La acción de auditoría no admite una referencia de orden.")
+        if definition.requires_order_id and order_id is None:
+            raise ValidationError("La acción de auditoría requiere una referencia de orden.")
         if not isinstance(occurred_at, datetime) or not is_aware(occurred_at):
             raise ValidationError("La auditoría requiere un instante con zona horaria.")
 

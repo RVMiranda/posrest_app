@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}Inventario — POSRest{% endblock %}
+{% block content %}
+<section class="card">
+  <header class="card-header">
+    <h1>Inventario</h1>
+    <div class="table-actions">
+      <a class="btn btn-secondary" href="{% url 'inventory:suppliers' %}">Proveedores</a>
+      {% if can_review_waste %}<a class="btn btn-secondary" href="{% url 'inventory:reviews' %}">Revisión de mermas</a>{% endif %}
+      {% if can_manage %}<a class="btn btn-primary" href="{% url 'inventory:item_new' %}">Nuevo artículo</a>{% endif %}
+    </div>
+  </header>
+  <dl class="inventory-summary">
+    <div><dt>Artículos activos</dt><dd>{{ totals.active }}</dd></div>
+    <div><dt>Stock bajo</dt><dd>{{ totals.low }}</dd></div>
+    <div><dt>Agotados</dt><dd>{{ totals.empty }}</dd></div>
+  </dl>
+  <form method="get" class="inventory-filters">
+    <div class="audit-filters">{{ form.as_div }}</div>
+    <div class="table-actions">
+      <button class="btn btn-primary" type="submit">Filtrar</button>
+      <a class="btn btn-secondary" href="{% url 'inventory:index' %}">Limpiar filtros</a>
+    </div>
+  </form>
+  <p class="inventory-scroll-hint">Desplaza la tabla para ver costos y acciones.</p>
+  <div class="catalog-table inventory-table" tabindex="0" role="region" aria-label="Artículos de inventario">
+    <table>
+      <thead><tr><th scope="col">Artículo</th><th scope="col">Proveedor</th><th scope="col">Existencia</th><th scope="col">Costo unitario</th><th scope="col">Acciones</th></tr></thead>
+      <tbody>
+        {% for item in page %}
+        <tr>
+          <th scope="row">{{ item.code }} · {{ item.name }}<br><small>{{ item.get_item_type_display }}{% if item.menu_product %} · Menú: {{ item.menu_product.name }}{% endif %}</small></th>
+          <td>{{ item.supplier|default_if_none:"—" }}</td>
+          <td>
+            {{ item.balance.stock_quantity|floatformat:"-3" }} {{ item.get_unit_display }}
+            {% if not item.is_active %}<span class="inventory-badge">Inactivo</span>
+            {% elif not item.balance.stock_quantity %}<span class="inventory-badge inventory-empty">Agotado</span>
+            {% elif item.balance.stock_quantity <= item.min_stock_threshold %}<span class="inventory-badge inventory-low">Stock bajo</span>
+            {% else %}<span class="inventory-badge">En existencia</span>{% endif %}
+          </td>
+          <td>${{ item.unit_cost|floatformat:2 }}</td>
+          <td><div class="table-actions">
+            <a class="btn btn-secondary" href="{% url 'inventory:kardex' item.pk %}">Kardex</a>
+            {% if can_manage %}
+            <a class="btn btn-secondary" href="{% url 'inventory:item_edit' item.pk %}">Editar</a>
+            {% if item.item_type == 'countable' and item.unit == 'piece' %}
+            <a class="btn btn-secondary" href="{% url 'inventory:menu_link' item.pk %}">Vínculo de menú</a>
+            {% endif %}
+            {% if item.is_active %}<a class="btn btn-secondary" href="{% url 'inventory:movement' item.pk 'entry' %}">Registrar entrada</a>{% endif %}
+            <form method="post" action="{% url 'inventory:item_state' item.pk %}">
+              {% include "inventory/state_fields.html" with record=item %}
+            </form>
+            {% endif %}
+            {% if item.is_active and can_record_waste %}
+            <a class="btn btn-secondary" href="{% url 'inventory:movement' item.pk 'waste' %}">Registrar merma</a>
+            <a class="btn btn-secondary" href="{% url 'inventory:movement' item.pk 'adjustment' %}">Ajustar</a>
+            {% endif %}
+          </div></td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="5">No hay artículos para estos filtros.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% include "inventory/pagination.html" %}
+</section>
+{% endblock %}

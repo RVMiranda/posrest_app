@@ -1,0 +1,19 @@
+{% if payment_balance %}
+<dl class="payment-preview" data-pay-preview
+    data-available="{{ payment_balance.available|floatformat:'2u' }}"
+    {% if payment %}data-payment-amount="{{ payment.amount|floatformat:'2u' }}"{% endif %}>
+  <div><dt>Saldo pendiente</dt><dd>${{ payment_balance.outstanding|floatformat:2 }}</dd></div>
+  {% if payment %}
+  <div><dt>Importe del subpago</dt><dd>${{ payment.amount|floatformat:2 }}</dd></div>
+  {% else %}
+  <div><dt>Disponible para cobrar o apartar</dt><dd>${{ payment_balance.available|floatformat:2 }}</dd></div>
+  {% if show_amount_preview %}
+  <div hidden data-payment-result><dt>Monto de esta operación</dt><dd><output data-payment-total></output></dd></div>
+  {% endif %}
+  {% endif %}
+  <div hidden data-cash-change-row>
+    <dt data-cash-change-label>Cambio a devolver</dt>
+    <dd><output data-cash-change-output></output></dd>
+  </div>
+</dl>
+{% endif %}

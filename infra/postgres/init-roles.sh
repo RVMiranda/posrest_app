@@ -30,6 +30,11 @@ WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'app_user')\gexec
 
 SELECT format('ALTER ROLE %I LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD %L', :'app_user', :'app_pass')\gexec
 
+SELECT 'CREATE ROLE posrest_inventory_writer NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS'
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'posrest_inventory_writer')\gexec
+GRANT posrest_inventory_writer TO :"migrator_user";
+GRANT USAGE, CREATE ON SCHEMA public TO posrest_inventory_writer;
+
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 
 GRANT CONNECT ON DATABASE :"db_name" TO :"migrator_user";
@@ -43,6 +48,9 @@ GRANT USAGE ON SCHEMA public TO :"app_user";
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO :"app_user";
 SELECT format('REVOKE UPDATE, DELETE, TRUNCATE ON TABLE public.audit_auditevent FROM %I', :'app_user')
 WHERE to_regclass('public.audit_auditevent') IS NOT NULL\gexec
+SELECT format('REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE public.%I FROM %I', protected.name, :'app_user')
+FROM (VALUES ('inventory_inventorybalance'), ('inventory_inventorymovement'), ('inventory_inventorywastereview')) AS protected(name)
+WHERE to_regclass('public.' || protected.name) IS NOT NULL\gexec
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO :"app_user";
 
 ALTER DEFAULT PRIVILEGES FOR ROLE :"migrator_user" IN SCHEMA public

@@ -4,6 +4,7 @@
 {% block content %}
 <section class="card">
   <h1>Usuarios del sistema</h1>
+  <div class="catalog-table">
   <table>
     <thead>
       <tr>
@@ -16,7 +17,8 @@
       </tr>
     </thead>
     <tbody>
-      {% for item in users %}
+      {% for row in user_rows %}
+      {% with item=row.account %}
       <tr>
         <td>{{ item.username }}</td>
         <td>{{ item.get_full_name|default:"—" }}</td>
@@ -24,24 +26,33 @@
         <td>{% if item.has_pin %}Configurado{% else %}Sin PIN{% endif %}</td>
         <td>{% if item.is_active %}Activo{% else %}Baja{% endif %}</td>
         <td>
-          {% if can_change_user_roles and item.pk != user.pk and not item.is_superuser %}
-          <a class="btn btn-secondary" href="{% url 'accounts:user_change_role' item.pk %}">Cambiar rol</a>
-          {% endif %}
-          {% if item.is_active and item.pk != user.pk %}
-            {% if user.is_admin_role or not item.is_admin_role %}
-            <form method="post" action="{% url 'accounts:user_deactivate' item.pk %}">
-              {% csrf_token %}
-              <button type="submit" class="btn btn-danger">Dar de baja</button>
-            </form>
+          <div class="table-actions">
+            {% if row.can_edit %}
+            <a class="btn btn-secondary" href="{% url 'accounts:user_edit' item.pk %}">Editar</a>
             {% endif %}
-          {% endif %}
+            {% if row.can_toggle_active %}
+              {% if item.is_active %}
+              <form method="post" action="{% url 'accounts:user_deactivate' item.pk %}">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-danger">Dar de baja</button>
+              </form>
+              {% else %}
+              <form method="post" action="{% url 'accounts:user_reactivate' item.pk %}">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-primary">Reactivar</button>
+              </form>
+              {% endif %}
+            {% endif %}
+          </div>
         </td>
       </tr>
+      {% endwith %}
       {% empty %}
       <tr><td colspan="6">No hay usuarios registrados.</td></tr>
       {% endfor %}
     </tbody>
   </table>
+  </div>
 </section>
 
 <section class="card">
@@ -49,7 +60,9 @@
   <form method="post" novalidate>
     {% csrf_token %}
     {{ form.as_p }}
-    <button type="submit" class="btn btn-primary">Crear usuario</button>
+    <div class="actions">
+      <button type="submit" class="btn btn-primary">Crear usuario</button>
+    </div>
   </form>
 </section>
 {% endblock %}

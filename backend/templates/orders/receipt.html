@@ -1,0 +1,59 @@
+{% load static tz %}
+<!DOCTYPE html>
+<html lang="es-mx">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% if payment %}Pago individual {{ payment.pk }}{% else %}Cuenta pagada {{ order.pk }}{% endif %} — POSRest</title>
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  <link rel="stylesheet" href="{% static 'orders/ticket.css' %}">
+  <script src="{% static 'orders/ticket.js' %}" defer></script>
+</head>
+<body class="ticket-page">
+<main class="container">
+  <article class="ticket-paper ticket-width-{{ width }}">
+    <header class="ticket-heading">
+      <p class="ticket-business">TRENZAS Y CONCHAS<br>MEXICANAS</p>
+      <h1>{% if payment %}Pago individual{% else %}Cuenta pagada{% endif %}</h1>
+    </header>
+    <p class="ticket-reference">Orden #{{ order.pk }}{% if payment %} · Subpago #{{ payment.pk }}{% endif %}<br>
+      Mesa {{ order.table.code }}<br>
+      <time datetime="{{ paid_at|date:'c' }}">{{ paid_at|localtime|date:"d/m/Y · H:i" }}</time>
+    </p>
+    {% if entries %}
+    <table class="ticket-items">
+      <thead><tr><th scope="col">Cant.</th><th scope="col">Producto</th><th scope="col">Importe</th></tr></thead>
+      <tbody>
+      {% for quantity, name, subtotal in entries %}
+      <tr><td>{{ quantity }}</td><td>{{ name }}</td><td>${{ subtotal|floatformat:"2u" }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% elif payment %}
+    <p class="ticket-section">Parte de la cuenta · Sin productos asignados</p>
+    {% endif %}
+    <dl class="ticket-summary">
+      <div class="ticket-total">
+        <dt>{% if payment %}Importe pagado{% else %}Total pagado{% endif %}</dt>
+        <dd>${{ total|floatformat:"2u" }} <small>MXN</small></dd>
+      </div>
+      {% for label, amount in methods %}
+      <div><dt>{{ label }}</dt><dd>${{ amount|floatformat:"2u" }}</dd></div>
+      {% endfor %}
+      {% if tendered_amount is not None %}
+      <div><dt>Efectivo recibido</dt><dd>${{ tendered_amount|floatformat:"2u" }}</dd></div>
+      <div><dt>Cambio</dt><dd>${{ change_amount|floatformat:"2u" }}</dd></div>
+      {% endif %}
+    </dl>
+    <p class="ticket-thanks">Gracias por su visita</p>
+  </article>
+  <nav class="ticket-controls ticket-actions" aria-label="Opciones de impresión">
+    <a class="btn btn-secondary" href="{{ back_url }}"{% if not payment %} data-paid-account-return{% endif %}>{% if payment %}Volver a la orden{% else %}Volver a mesas{% endif %}</a>
+    <a class="btn btn-secondary" href="?width=58{{ paper_query }}"{% if width == "58" %} aria-current="true"{% endif %}>58 mm</a>
+    <a class="btn btn-secondary" href="?width=80{{ paper_query }}"{% if width == "80" %} aria-current="true"{% endif %}>80 mm</a>
+    <button class="btn btn-primary" type="button" data-print-ticket hidden>Imprimir</button>
+    <noscript><p>Usa la opción Imprimir del navegador.</p></noscript>
+  </nav>
+</main>
+</body>
+</html>
