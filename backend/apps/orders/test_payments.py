@@ -188,12 +188,15 @@ class PaymentIntegrityTests(TransactionTestCase):
             mark_item_delivered(actor=self.waiter, order_id=self.order.pk, item_id=self.item.pk)
         self.assertNotEqual(open_order(actor=self.waiter, table_id=self.table.pk), self.order)
 
-    def test_settled_void_requires_manager_and_retains_historical_occupancy(self):
+    def test_settled_void_requires_authorized_role_and_retains_historical_occupancy(self):
         payment = self.direct(amount=Decimal("50.20"))
         newer = open_order(actor=self.waiter, table_id=self.table.pk)
         admin = operator_with_pin("admin_cobros", User.Role.ADMIN)
+        admin_without_perm = User.objects.create_user("admin_sin_perm_cobros", role=User.Role.ADMIN, is_staff=True)
+        admin_without_perm.set_pin(PIN)
+        admin_without_perm.save(update_fields=["pin_hash"])
         args = {"order_id": self.order.pk, "payment_id": payment.pk, "raw_pin": PIN, "reason_code": REASON}
-        for actor in (admin, self.waiter):
+        for actor in (admin_without_perm, self.waiter):
             with self.assertRaises(PermissionDenied):
                 cancel_payment(actor=actor, settled=True, **args)
         with self.assertRaises(ValidationError):
@@ -201,7 +204,7 @@ class PaymentIntegrityTests(TransactionTestCase):
         with self.assertRaises(ValidationError):
             cancel_order(actor=self.manager, order_id=self.order.pk, raw_pin=PIN, reason_code=REASON)
         for _ in range(2):
-            cancel_payment(actor=self.manager, settled=True, **args)
+            cancel_payment(actor=admin, settled=True, **args)
         payment.refresh_from_db()
         self.order.refresh_from_db()
         self.assertEqual(payment.status, PaymentRecordStatus.VOIDED)
@@ -615,3 +618,12 @@ class PaymentWebTests(TestCase):
         client.force_login(self.manager)
         self.assertContains(client.get(history), detail)
         self.assertContains(client.get(void), "pasará a conciliación")
+        admin = operator_with_pin("admin_web_cobros", User.Role.ADMIN)
+        client.force_login(admin)
+        self.assertContains(client.get(reverse("orders:board")), history)
+        self.assertContains(client.get(history), detail)
+        self.assertContains(client.get(void), "pasará a conciliación")
+        self.assertEqual(client.get(reverse("admin:orders_orderpayment_changelist")).status_code, 200)
+        self.assertEqual(client.get(reverse("admin:orders_orderpayment_add")).status_code, 403)
+        self.assertEqual(client.get(reverse("admin:orders_orderpaymentitem_changelist")).status_code, 200)
+        self.assertEqual(client.get(reverse("admin:orders_orderpaymentitem_add")).status_code, 403)

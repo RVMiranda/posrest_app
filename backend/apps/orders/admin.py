@@ -2,7 +2,14 @@ from django.contrib import admin
 
 from apps.accounts.admin import ReadOnlyAdminMixin
 
-from .models import KitchenPrintAttempt, KitchenTicket, Order, OrderItem
+from .models import (
+    KitchenPrintAttempt,
+    KitchenTicket,
+    Order,
+    OrderItem,
+    OrderPayment,
+    OrderPaymentItem,
+)
 from .permissions import can_operate
 
 
@@ -38,3 +45,15 @@ class KitchenTicketAdmin(ReadOnlyOrdersAdmin):
 class KitchenPrintAttemptAdmin(ReadOnlyOrdersAdmin):
     list_display = ("ticket", "number", "outcome", "is_reprint", "occurred_at")
     list_select_related = ("ticket",)
+
+
+@admin.register(OrderPayment)
+class OrderPaymentAdmin(ReadOnlyOrdersAdmin):
+    list_display = ("id", "order", "amount", "split_mode", "status", "method", "settled_at")
+    list_select_related = ("order",)
+
+
+@admin.register(OrderPaymentItem)
+class OrderPaymentItemAdmin(ReadOnlyOrdersAdmin):
+    list_display = ("id", "payment", "order_item", "quantity", "unit_price_snapshot")
+    list_select_related = ("payment", "order_item")
