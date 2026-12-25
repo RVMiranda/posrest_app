@@ -17,7 +17,7 @@ Se utilizará **Django Templates + HTMX + Alpine.js puntual + CSS moderno** serv
 
 ## Límites del primer flujo e integridad
 
-Las apps de dominio se incorporan gradualmente por fase respetando un grafo acíclico de dependencias ([Fase 2 — Auditoría](../plans/fase-2-auditoria.md) → [Fase 3 — Catálogos](../plans/fase-3-catalogos.md) → [Fase 4 — Órdenes y cobros](../plans/fase-4-ordenes-y-cobros.md) → [Fase 5 — Inventario](../plans/fase-5-inventario.md)):
+Las apps de dominio se incorporan gradualmente por fase respetando un grafo acíclico de dependencias ([Fase 2 — Auditoría](../plans/fase-2-auditoria.md) → [Fase 3 — Catálogos](../plans/fase-3-catalogos.md) → [Fase 4 — Órdenes y cobros](../plans/fase-4-ordenes-y-cobros.md) → [Fase 5 — Inventario](../plans/fase-5-inventario.md) → [Fase 6 — Recetario](../plans/fase-6-recetario.md)):
 
 ```mermaid
 flowchart LR
@@ -29,6 +29,9 @@ flowchart LR
   inventory --> menu
   inventory --> audit
   inventory --> accounts
+  recipes[apps/recipes] --> menu
+  recipes --> audit
+  recipes --> accounts
   tables --> accounts
   tables --> audit
   menu --> accounts
@@ -36,7 +39,7 @@ flowchart LR
   audit --> accounts
 ```
 
-`tables`, `menu`, `audit` e `inventory` nunca importan `orders`, y `menu` nunca importa `inventory` ([ADR-0005](../adr/0005-inventario-kardex-y-acoplamiento.md)). La autorización usa permisos granulares de Django para permitir ampliar roles o estaciones en el futuro sin reescribir servicios.
+`tables`, `menu`, `audit`, `inventory` y `recipes` nunca importan `orders`; `menu` nunca importa `inventory` ni `recipes` ([ADR-0005](../adr/0005-inventario-kardex-y-acoplamiento.md), [ADR-0006](../adr/0006-recetario-desacoplado-de-inventario.md)). En Recetario, las fichas internas tienen título propio y las fichas comerciales pueden vincularse 1:1 a Menú. Las dependencias técnicas del módulo son `menu`, `accounts` y `audit`. La autorización usa permisos granulares de Django para permitir ampliar roles o estaciones en el futuro sin reescribir servicios.
 
 Al implementar estos dominios:
 - Las vistas recibirán, autorizarán y validarán solicitudes.
