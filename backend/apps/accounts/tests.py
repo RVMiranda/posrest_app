@@ -202,14 +202,14 @@ class AccountsAuthorizationAndAuditTests(TestCase):
             "Administrador": {
                 "assign_admin_role", "manage_staff_users", "view_audit_log", "view_table", "manage_tables",
                 "view_menu", "manage_menu", "toggle_availability", "view_inventory", "manage_inventory", "record_waste",
-                "review_waste",
+                "review_waste", "view_recipe", "manage_recipes",
             },
             "Gerente": {
                 "manage_staff_users", "view_audit_log", "view_table", "manage_tables",
                 "view_menu", "manage_menu", "toggle_availability", "view_inventory", "manage_inventory", "record_waste",
-                "review_waste",
+                "review_waste", "view_recipe", "manage_recipes",
             },
-            "Mesero": {"view_table", "view_menu"},
+            "Mesero": {"view_table", "view_menu", "view_recipe"},
         }
         order_permissions = {
             "view_order", "create_order", "manage_pending_items", "emit_ticket",

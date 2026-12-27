@@ -1,0 +1,19 @@
+<fieldset class="ingredient-row" data-ingredient-row>
+  <legend data-ingredient-legend>Ingrediente {{ number }}</legend>
+  {% if not draft_only %}{{ row.non_field_errors }}{% endif %}
+  <div class="ingredient-fields">
+    <div>{{ row.name.label_tag }}{{ row.name }}{% if not draft_only %}{{ row.name.errors }}{% endif %}</div>
+    <div>{{ row.quantity_text.label_tag }}{{ row.quantity_text }}{% if not draft_only %}{{ row.quantity_text.errors }}{% endif %}</div>
+    <div>{{ row.notes.label_tag }}{{ row.notes }}{% if not draft_only %}{{ row.notes.errors }}{% endif %}</div>
+  </div>
+  <div class="ingredient-order">
+    <div class="ingredient-position"><label for="{{ row.ORDER.id_for_label }}">Posición</label>{{ row.ORDER }}</div>
+    <label class="ingredient-delete" for="{{ row.DELETE.id_for_label }}">{{ row.DELETE }} Quitar fila</label>
+    {% if not draft_only %}{{ row.ORDER.errors }}{% endif %}
+    <div class="table-actions ingredient-buttons" hidden>
+      <button class="btn btn-secondary" type="button" data-ingredient-action="up">Subir</button>
+      <button class="btn btn-secondary" type="button" data-ingredient-action="down">Bajar</button>
+      <button class="btn btn-secondary" type="button" data-ingredient-action="remove">Quitar</button>
+    </div>
+  </div>
+</fieldset>

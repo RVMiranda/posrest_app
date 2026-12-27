@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Imprimir {{ recipe.title }} — POSRest{% endblock %}
+{% block body_class %}recipe-print{% endblock %}
+{% block extra_head %}
+  <link rel="stylesheet" href="{% static 'recipes/recipes.css' %}">
+  <script src="{% static 'recipes/editor.js' %}" defer></script>
+{% endblock %}
+{% block content %}
+<section class="card recipes">
+  <div class="table-actions recipe-actions">
+    <a class="btn btn-secondary" href="{% url 'recipes:detail' recipe.pk %}">Volver a la ficha</a>
+    <button class="btn btn-primary" data-recipe-print hidden>Imprimir</button>
+    <noscript><p>Usa la opción Imprimir del navegador.</p></noscript>
+  </div>
+  {% include "recipes/sheet.html" %}
+</section>
+{% endblock %}

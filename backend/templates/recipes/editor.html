@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}{% if recipe %}Editar receta{% else %}Nueva receta{% endif %} — POSRest{% endblock %}
+{% block extra_head %}
+  <link rel="stylesheet" href="{% static 'recipes/recipes.css' %}">
+  <script src="{% static 'recipes/editor.js' %}" defer></script>
+{% endblock %}
+{% block content %}
+<section class="card recipes">
+  <header class="card-header">
+    <h1>{% if recipe %}Editar receta{% else %}Nueva receta{% endif %}</h1>
+    <a class="btn btn-secondary" href="{% if recipe %}{% url 'recipes:detail' recipe.pk %}{% else %}{% url 'recipes:index' %}{% endif %}">Cancelar</a>
+  </header>
+  {% if error %}<p role="alert" class="message error">{{ error }}</p>{% endif %}
+  {% if conflict and recipe %}<p><a href="{% url 'recipes:edit' recipe.pk %}">Recargar la versión actual</a></p>{% endif %}
+  <form method="post" data-recipe-editor>
+    {% csrf_token %}
+    {% if not draft_only %}{{ form.non_field_errors }}{% endif %}
+    {% if recipe %}
+      {{ form.expected_updated_at }}{% if not draft_only %}{{ form.expected_updated_at.errors }}{% endif %}
+      {% if recipe.menu_product_id %}<p>Producto de Menú <strong>{{ recipe.title }}</strong></p>{% endif %}
+    {% else %}
+      <fieldset class="recipe-kind">
+        <legend>Tipo de ficha</legend>
+        {{ form.kind }}{% if not draft_only %}{{ form.kind.errors }}{% endif %}
+      </fieldset>
+    {% endif %}
+    {% if form.internal_title %}
+      <div class="recipe-title-input" data-internal-title>
+        {{ form.internal_title.label_tag }}{{ form.internal_title }}{% if not draft_only %}{{ form.internal_title.errors }}{% endif %}
+      </div>
+    {% endif %}
+    {% if not recipe %}
+      <fieldset class="recipe-product" data-menu-product>
+        <legend>Producto de Menú</legend>
+        <div class="table-actions">
+          <div>{{ form.product_query.label_tag }}{{ form.product_query }}</div>
+          <button class="btn btn-secondary" name="intent" value="search_product" formnovalidate>Buscar productos</button>
+        </div>
+        {{ form.product_query.errors }}
+        <div>{{ form.menu_product_id.label_tag }}{{ form.menu_product_id }}{% if not draft_only %}{{ form.menu_product_id.errors }}{% endif %}</div>
+        <p class="recipe-muted">{% if product_count %}Resultados disponibles: {{ product_count }}. Escribe el nombre para acotar la búsqueda.{% else %}No se encontraron productos elegibles.{% endif %}</p>
+      </fieldset>
+    {% endif %}
+    <div class="recipes-fields">
+      <div>{{ form.servings.label_tag }}{{ form.servings }}{% if not draft_only %}{{ form.servings.errors }}{% endif %}</div>
+      <div>{{ form.servings_unit.label_tag }}{{ form.servings_unit }}{% if not draft_only %}{{ form.servings_unit.errors }}{% endif %}</div>
+      <div>{{ form.prep_time_minutes.label_tag }}{{ form.prep_time_minutes }}{% if not draft_only %}{{ form.prep_time_minutes.errors }}{% endif %}</div>
+    </div>
+    <section class="recipe-ingredients-editor" aria-labelledby="ingredients-heading">
+      <h2 id="ingredients-heading">Ingredientes</h2>
+      {{ formset.management_form }}
+      {% if not draft_only %}{{ formset.non_form_errors }}{% endif %}
+      <p class="recipe-muted" data-position-help>Usa posiciones distintas para elegir el orden. Marca las filas que quieras quitar.</p>
+      <div data-ingredient-rows>
+        {% for row in formset %}{% include "recipes/ingredient_row.html" with number=forloop.counter %}{% endfor %}
+      </div>
+      <template data-ingredient-template>{% include "recipes/ingredient_row.html" with row=formset.empty_form number="nuevo" draft_only=True %}</template>
+      <button class="btn btn-secondary" name="intent" value="add_row" formnovalidate data-add-ingredient>Agregar fila</button>
+      <p aria-live="polite" class="recipe-muted" data-ingredient-status></p>
+    </section>
+    <div class="recipe-procedure">
+      <div>{{ form.preparation.label_tag }}{{ form.preparation }}{% if not draft_only %}{{ form.preparation.errors }}{% endif %}</div>
+      <div>{{ form.indications.label_tag }}{{ form.indications }}{% if not draft_only %}{{ form.indications.errors }}{% endif %}</div>
+      <div>{{ form.comments.label_tag }}{{ form.comments }}{% if not draft_only %}{{ form.comments.errors }}{% endif %}</div>
+    </div>
+    <div class="table-actions">
+      <button class="btn btn-primary" name="intent" value="save">Guardar receta</button>
+    </div>
+  </form>
+</section>
+{% endblock %}

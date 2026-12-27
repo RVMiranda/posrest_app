@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load recipe_access %}
 {% block title %}Inicio — POSRest{% endblock %}
 
 {% block content %}
@@ -7,6 +8,8 @@
   <p>Sesión activa como <strong>{{ user.username }}</strong> con rol <strong>{{ user.get_role_display }}</strong>.</p>
 
   <div class="actions">
+    {% can_view_recipes user as show_recipes %}
+    {% if show_recipes %}<a class="btn btn-secondary" href="{% url 'recipes:index' %}">Recetario</a>{% endif %}
     {% if can_manage_users %}
     <a class="btn btn-primary" href="{% url 'accounts:user_list' %}">Administrar usuarios</a>
     {% endif %}
