@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}La ficha cambió — Recetario{% endblock %}
+{% block content %}
+<section class="card card-narrow">
+  <h1>La ficha cambió</h1>
+  <p role="alert">{{ error }}</p>
+  <a class="btn btn-primary" href="{{ request.path }}">Recargar ficha</a>
+  <a class="btn btn-secondary" href="{% url 'recipes:index' %}">Volver al recetario</a>
+</section>
+{% endblock %}

@@ -1,0 +1,25 @@
+<article class="recipe-sheet">
+  <header>
+    <h1>{{ recipe.title }}</h1>
+    <p class="recipe-muted">{% if recipe.menu_product_id %}{{ recipe.menu_product.category.name }}{% else %}Receta interna{% endif %}{% if not recipe.is_active %} · Inactiva{% endif %}</p>
+    <dl class="recipe-summary">
+      <div><dt>Rendimiento</dt><dd>{{ recipe.servings|floatformat:"-2" }} {{ recipe.servings_unit }}</dd></div>
+      <div><dt>Tiempo de preparación</dt><dd>{{ recipe.prep_time_minutes }} min</dd></div>
+    </dl>
+  </header>
+  <h2 id="recipe-ingredients-title">Ingredientes</h2>
+  <div class="catalog-table" role="region" aria-labelledby="recipe-ingredients-title" tabindex="0">
+    <table>
+      <thead><tr><th scope="col">Ingrediente</th><th scope="col">Cantidad y medida</th><th scope="col">Nota</th></tr></thead>
+      <tbody>
+        {% for ingredient in ingredients %}
+          <tr><th scope="row">{{ ingredient.name }}</th><td>{{ ingredient.quantity_text }}</td><td>{{ ingredient.notes|default:"—" }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <h2>Preparación</h2>
+  <p class="recipe-text">{{ recipe.preparation }}</p>
+  {% if recipe.indications %}<h2>Indicaciones</h2><p class="recipe-text">{{ recipe.indications }}</p>{% endif %}
+  {% if recipe.comments %}<h2>Comentarios</h2><p class="recipe-text">{{ recipe.comments }}</p>{% endif %}
+</article>

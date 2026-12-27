@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Recetario — POSRest{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'recipes/recipes.css' %}">{% endblock %}
+{% block content %}
+<section class="card recipes">
+  <header class="card-header">
+    <h1>Recetario</h1>
+    {% if can_manage %}<a class="btn btn-primary" href="{% url 'recipes:create' %}">Nueva receta</a>{% endif %}
+  </header>
+  <form method="get" class="recipes-filters" aria-label="Filtrar recetas">
+    {{ form.non_field_errors }}
+    <div class="recipes-fields">
+      {% for field in form.visible_fields %}<div>{{ field.label_tag }}{{ field }}{{ field.errors }}</div>{% endfor %}
+    </div>
+    <div class="table-actions">
+      <button class="btn btn-primary">Buscar</button>
+      <a class="btn btn-secondary" href="{% url 'recipes:index' %}">Limpiar filtros</a>
+    </div>
+  </form>
+  {% if recipes %}
+    <ul class="recipe-list" aria-label="Recetas">
+      {% for recipe in recipes %}
+        <li>
+          <div>
+            <a href="{% url 'recipes:detail' recipe.pk %}"><strong>{{ recipe.title }}</strong></a>
+            <div class="recipe-muted">{% if recipe.menu_product_id %}{{ recipe.menu_product.category.name }}{% else %}Receta interna{% endif %}</div>
+          </div>
+          <div class="recipe-list-meta">
+            <span>{{ recipe.prep_time_minutes }} min</span>
+            <span>{{ recipe.servings|floatformat:"-2" }} {{ recipe.servings_unit }}</span>
+            {% if not recipe.is_active %}<span class="recipe-inactive">Inactiva</span>{% endif %}
+          </div>
+        </li>
+      {% endfor %}
+    </ul>
+  {% elif not form.errors %}<p>No se encontraron recetas.</p>{% endif %}
+  {% if next_query or form.cursor.value %}
+    <nav class="table-actions" aria-label="Páginas del recetario">
+      {% if form.cursor.value %}<a class="btn btn-secondary" href="{% url 'recipes:index' %}{% if filters_query %}?{{ filters_query }}{% endif %}">Volver al inicio</a>{% endif %}
+      {% if next_query %}<a class="btn btn-secondary" href="?{{ next_query }}">Siguiente página</a>{% endif %}
+    </nav>
+  {% endif %}
+</section>
+{% endblock %}

@@ -72,7 +72,31 @@ def inventory_movement_action(label, *, reasons_required=False):
     )
 
 
+RECIPE_AUDIT_OPTIONS = {
+    "entity_type": "recipe",
+    "requires_all_metadata": True,
+    "forbids_order_id": True,
+    "optional_metadata_types": {"product_id": int},
+}
+
 AUDIT_ACTIONS = {
+    "recipe_created": AuditAction(
+        "Alta de receta", new_states=frozenset({"active"}),
+        metadata_types={"recipe_type": str, "ingredient_count": int}, **RECIPE_AUDIT_OPTIONS,
+    ),
+    "recipe_updated": AuditAction(
+        "Edición de receta", previous_states=frozenset({"active", "inactive"}),
+        new_states=frozenset({"active", "inactive"}), preserves_state=True,
+        metadata_types={"recipe_type": str, "ingredient_count": int}, **RECIPE_AUDIT_OPTIONS,
+    ),
+    "recipe_deactivated": AuditAction(
+        "Baja de receta", previous_states=frozenset({"active"}), new_states=frozenset({"inactive"}),
+        metadata_types={"recipe_type": str}, **RECIPE_AUDIT_OPTIONS,
+    ),
+    "recipe_reactivated": AuditAction(
+        "Reactivación de receta", previous_states=frozenset({"inactive"}), new_states=frozenset({"active"}),
+        metadata_types={"recipe_type": str}, **RECIPE_AUDIT_OPTIONS,
+    ),
     **inventory_catalog_actions("supplier", {
         "created": "Alta de proveedor", "updated": "Edición de proveedor",
         "deactivated": "Baja de proveedor", "reactivated": "Reactivación de proveedor",

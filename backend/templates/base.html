@@ -1,4 +1,4 @@
-{% load static %}
+{% load static recipe_access %}
 <!DOCTYPE html>
 <html lang="es-mx">
 <head>
@@ -22,6 +22,8 @@
       {% endif %}
       {% if user.is_authenticated %}
       <nav class="nav">
+        {% can_view_recipes user as show_recipes %}
+        {% if show_recipes %}<a class="btn btn-secondary" href="{% url 'recipes:index' %}">Recetario</a>{% endif %}
         <span class="user-badge">{{ user.username }} ({{ user.get_role_display }})</span>
         <form method="post" action="{% url 'accounts:logout' %}">
           {% csrf_token %}
