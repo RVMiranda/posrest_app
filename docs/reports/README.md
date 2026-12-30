@@ -9,3 +9,4 @@ Los reportes y evidencias verificables se agrupan por fase en espejo con `docs/p
 - [Refinamiento Prioridad 1 — Usuarios, cobros y armonía visual](refinamiento-p1/README.md)
 - [Fase 5 — Inventario (`apps/inventory`)](fase-5/README.md)
 - [Fase 6 — Recetario (`apps/recipes`)](fase-6/README.md)
+- [Refinamiento Prioridad 2 — Ajustes pre-demostración](refinamiento-p2/README.md)
