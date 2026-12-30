@@ -3,6 +3,8 @@
 - **Fecha:** 2026-12-21.
 - **Estado:** Decisión de alcance aprobada por el PM, incluida la captura de fichas internas.
 
+El apartado de acceso para Mesero se actualiza en el [ADR-0007](0007-ajustes-pre-demo-paquetes-turnos-y-recetario.md). Esta ficha conserva la decisión original de Fase 6.
+
 ## Problema
 
 El cliente necesita guardar fichas de preparación, incluidas recetas internas que pueden existir antes de que haya un producto comercial. Recetario debe tener permisos propios y funcionar con el servidor local. El módulo documenta el procedimiento y el rendimiento de cocina. El costeo y la automatización de existencias quedan para una decisión posterior.

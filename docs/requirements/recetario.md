@@ -2,7 +2,7 @@
 
 - **Fecha:** 21 de diciembre de 2026.
 - **Estado:** Alcance base confirmado por el PM, incluida la captura de recetas internas. Criterios provisionales identificados abajo.
-- **Referencias:** [ADR-0006](../adr/0006-recetario-desacoplado-de-inventario.md) · [Plan de Fase 6](../plans/fase-6-recetario.md) · [Roles e integridad](roles-e-integridad.md).
+- **Referencias:** [ADR-0006](../adr/0006-recetario-desacoplado-de-inventario.md) · [ADR-0007, permisos vigentes para Refinamiento P2](../adr/0007-ajustes-pre-demo-paquetes-turnos-y-recetario.md) · [Plan de Fase 6](../plans/fase-6-recetario.md) · [Roles e integridad](roles-e-integridad.md).
 
 ## 1. Requisitos y reglas confirmadas
 
@@ -18,7 +18,7 @@
    - Las fichas y los ingredientes se gestionan en Recetario. La captura y consulta de recetas son independientes de existencias, kardex, mermas y emisión de comandas.
 4. **Permisos**
    - **Administrador y Gerente** consultan todas las fichas y pueden crearlas, editarlas, desactivarlas, reactivarlas e imprimirlas.
-   - **Mesero** consulta e imprime en solo lectura las fichas de Menú activas cuyo producto y categoría estén activos. Para esta entrega las fichas internas se reservan provisionalmente a Administrador y Gerente. El servidor aplica esa visibilidad también en búsqueda y enlaces directos.
+   - **Mesero** **no tiene acceso al Recetario de ninguna manera** (decisión definitiva del cliente comunicada el 28 de diciembre de 2026; pendiente de aplicar en [PR 1 de Refinamiento P2](../plans/refinamiento-p2/fix-recipes-acceso-mesero.md) y [ADR-0007](../adr/0007-ajustes-pre-demo-paquetes-turnos-y-recetario.md)). Cualquier intento de consulta o gestión debe recibir `403` y el enlace se oculta en la navegación.
    - **Django Admin** ofrece consulta de solo lectura exclusiva para Administrador.
 5. **Consulta y captura**
    - Listado por altas más recientes, con búsqueda por título interno, nombre de platillo o ingrediente. Administrador y Gerente pueden filtrar por tipo y estado. El filtro de categoría selecciona fichas de Menú.
@@ -36,5 +36,5 @@
 
 ## 3. Decisiones abiertas y evolución
 
-- Validar con el cliente si determinadas fichas internas deben compartirse con Mesero o si desea ajustar qué productos se ofrecen al vincular. Durante el alcance actual se aplican los criterios provisionales de este documento.
+- Validar con el cliente si desea ajustar qué productos son elegibles para el vínculo de una receta al Menú. Mientras tanto, aplica el criterio provisional de consulta y captura de este documento.
 - El vínculo de ingredientes con Inventario para costeo o descuento, la composición de recetas mediante referencias entre fichas y las fotografías de emplatado son posibles extensiones posteriores.

@@ -18,3 +18,4 @@ Permiten que cualquier desarrollador o agente comprenda el historial técnico si
 - [ADR-0004: Auditoría persistente y fecha operativa compartida](0004-auditoria-persistente.md)
 - [ADR-0005: Inventario con kardex inmutable, vínculo 1:1 y dependencias acíclicas](0005-inventario-kardex-y-acoplamiento.md)
 - [ADR-0006: Recetario con fichas internas y vínculo opcional a Menú](0006-recetario-desacoplado-de-inventario.md)
+- [ADR-0007: Ajustes pre-demostración — Paquetes y Comida del día, turnos de meseros y cierre de Recetario para Mesero](0007-ajustes-pre-demo-paquetes-turnos-y-recetario.md)
