@@ -4,20 +4,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% if payment %}Pago individual {{ payment.pk }}{% else %}Cuenta pagada {{ order.pk }}{% endif %} — POSRest</title>
+  <title>Comprobante de pago — Orden #{{ order.pk }}{% if payment %} · Subpago #{{ payment.pk }}{% endif %}</title>
   <link rel="stylesheet" href="{% static 'css/app.css' %}">
   <link rel="stylesheet" href="{% static 'orders/ticket.css' %}">
   <script src="{% static 'orders/ticket.js' %}" defer></script>
 </head>
 <body class="ticket-page">
 <main class="container">
-  <article class="ticket-paper ticket-width-{{ width }}">
+  <article class="ticket-paper ticket-receipt ticket-width-{{ width }}">
     <header class="ticket-heading">
       <p class="ticket-business">TRENZAS Y CONCHAS<br>MEXICANAS</p>
-      <h1>{% if payment %}Pago individual{% else %}Cuenta pagada{% endif %}</h1>
+      <h1>Comprobante de pago</h1>
     </header>
-    <p class="ticket-reference">Orden #{{ order.pk }}{% if payment %} · Subpago #{{ payment.pk }}{% endif %}<br>
-      Mesa {{ order.table.code }}<br>
+    <p class="ticket-reference">
+      <span class="ticket-meta-row"><span>Orden #{{ order.pk }}</span><span>Mesa {{ order.table.code }}</span></span>
+      {% if payment %}Subpago #{{ payment.pk }}<br>{% endif %}
       <time datetime="{{ paid_at|date:'c' }}">{{ paid_at|localtime|date:"d/m/Y · H:i" }}</time>
     </p>
     {% if entries %}

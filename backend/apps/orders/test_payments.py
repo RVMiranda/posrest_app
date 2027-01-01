@@ -419,7 +419,13 @@ class PaymentWebTests(TestCase):
         self.assertContains(amount_only, "Sin productos asignados")
         self.assertNotContains(amount_only, "Limonada")
         receipt = self.client.get(account)
-        for expected in ("Cuenta pagada", "$50.20", "Efectivo", "Tarjeta", "ticket-width-80"):
+        for printed in (receipt, page, amount_only):
+            self.assertContains(printed, "<h1>Comprobante de pago</h1>", html=True)
+            self.assertContains(printed, f"<title>Comprobante de pago — Orden #{self.order.pk}")
+            self.assertContains(printed, "ticket-paper ticket-receipt")
+            self.assertContains(printed, 'class="ticket-meta-row"')
+            self.assertNotContains(printed, "Cuenta pagada")
+        for expected in ("$50.20", "Efectivo", "Tarjeta", "ticket-width-80"):
             self.assertContains(receipt, expected)
         self.assertNotContains(receipt, "Subpago #")
         second_order = open_order(actor=self.waiter, table_id=self.order.table_id)
@@ -432,7 +438,7 @@ class PaymentWebTests(TestCase):
         cancel_payment(actor=self.manager, order_id=self.order.pk, payment_id=payment.pk, raw_pin=PIN, reason_code=REASON, settled=True)
         self.assertEqual(self.client.get(account).status_code, 404)
         self.assertEqual(self.client.get(part).status_code, 404)
-        self.assertContains(self.client.get(pending_url), "Pago individual")
+        self.assertContains(self.client.get(pending_url), f"Subpago #{pending.pk}")
         self.assertEqual(self.order.payments.count(), 2)
 
     def test_prints_amount_parts_with_their_original_rounding(self):
