@@ -43,6 +43,24 @@
 .ticket-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; margin-top: 1rem; }
 .ticket-actions [aria-current="true"] { border-color: currentColor; }
 
+.ticket-receipt.ticket-width-58 { font-size: 8.5pt; padding: 2mm; }
+.ticket-receipt.ticket-width-80 { font-size: 9.5pt; }
+.ticket-receipt.ticket-width-58 .ticket-heading h1 { font-size: 11pt; }
+.ticket-receipt.ticket-width-80 .ticket-heading h1 { font-size: 12pt; }
+.ticket-receipt.ticket-width-58 .ticket-total { font-size: 9.5pt; }
+.ticket-receipt.ticket-width-80 .ticket-total { font-size: 10.5pt; }
+.ticket-receipt .ticket-meta-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .5mm 2mm;
+}
+.ticket-receipt .ticket-items { table-layout: auto; }
+.ticket-receipt .ticket-items th { font-size: inherit; }
+.ticket-receipt .ticket-items th:first-child { width: 1%; white-space: nowrap; }
+.ticket-receipt .ticket-items th:last-child { width: 32%; white-space: nowrap; }
+
 @media print {
   @page thermal-ticket { margin: 0; }
 
