@@ -30,7 +30,7 @@ CONTENT_FIELDS = ("internal_title", "servings", "servings_unit", "prep_time_minu
 @require_GET
 def index(request):
     visible_recipes(request.user)
-    form = RecipeFilters(request.GET, actor=request.user)
+    form = RecipeFilters(request.GET)
     context = {"form": form, "can_manage": can_manage_recipes(request.user)}
     if not form.is_valid():
         return render(request, "recipes/index.html", context, status=400)

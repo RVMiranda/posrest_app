@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 from django.contrib.auth.models import Group, Permission
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.management import call_command
 from django.db import IntegrityError, connection, connections, transaction
 from django.db.models.deletion import ProtectedError
 from django.test import Client, TestCase, TransactionTestCase
@@ -24,7 +25,7 @@ from apps.menu.services import (
 )
 
 from .models import Recipe, RecipeIngredient
-from .selectors import recipe_detail
+from .selectors import recipe_detail, visible_recipes
 from .services import create_recipe, set_recipe_active, update_recipe
 
 INGREDIENTS = [
@@ -159,30 +160,51 @@ class RecipeTests(TestCase):
         self.assertEqual(Recipe.objects.count(), 1)
         self.assertEqual(AuditEvent.objects.filter(entity_type="recipe").count(), 1)
 
-    def test_waiter_visibility_navigation_and_denial_of_residual_permissions(self):
-        internal, linked = self.internal(), self.linked()
-        self.waiter.user_permissions.add(Permission.objects.get(content_type__app_label="recipes", codename="manage_recipes"))
-        self.client.force_login(self.waiter)
-        board = self.client.get(reverse("recipes:index"), {"q": "Tomate", "kind": "internal", "status": "inactive"})
-        self.assertContains(board, linked.title)
-        self.assertNotContains(board, internal.title)
-        self.assertContains(board, 'href="/recipes/"')
-        for name in ("detail", "print"):
-            self.assertEqual(self.client.get(reverse(f"recipes:{name}", args=[internal.pk])).status_code, 404)
-            self.assertContains(self.client.get(reverse(f"recipes:{name}", args=[linked.pk])), linked.title)
-        set_product_availability(actor=self.manager, product_id=self.product.pk, is_available=False)
-        self.assertEqual(self.client.get(reverse("recipes:print", args=[linked.pk])).status_code, 200)
-        set_recipe_active(actor=self.manager, recipe_id=linked.pk, is_active=False, expected_updated_at=linked.updated_at)
-        self.assertEqual(self.client.get(reverse("recipes:detail", args=[linked.pk])).status_code, 404)
-        linked.refresh_from_db()
-        set_recipe_active(actor=self.manager, recipe_id=linked.pk, is_active=True, expected_updated_at=linked.updated_at)
-        set_category_active(actor=self.manager, category_id=self.product.category_id, is_active=False)
-        self.assertEqual(self.client.get(reverse("recipes:print", args=[linked.pk])).status_code, 404)
-        self.assertEqual(self.client.get(reverse("recipes:create")).status_code, 403)
-        self.assertEqual(self.client.post(reverse("recipes:edit", args=[linked.pk]), {}).status_code, 403)
-        self.assertEqual(self.client.post(reverse("recipes:state", args=[linked.pk]), {}).status_code, 403)
-        with self.assertRaises(PermissionDenied):
-            create_recipe(actor=self.waiter, internal_title="No permitido", **CONTENT)
+    def test_waiter_session_is_denied_before_and_after_role_sync(self):
+        linked = self.linked()
+        permissions = Permission.objects.filter(content_type__app_label="recipes")
+        self.waiter.groups.get(name="Mesero").permissions.add(permissions.get(codename="view_recipe"))
+        self.waiter.user_permissions.add(*permissions.filter(codename__in=["view_recipe", "manage_recipes"]))
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.waiter)
+        for synced in (False, True):
+            if synced:
+                call_command("sync_roles")
+            with self.subTest(synced=synced):
+                board = client.get(reverse("orders:board"))
+                self.assertNotContains(board, 'href="/recipes/"')
+                self.assertNotContains(board, "Recetario")
+                for name in ("index", "create", "detail", "edit", "print"):
+                    args = [] if name in ("index", "create") else [linked.pk]
+                    self.assertEqual(client.get(reverse(f"recipes:{name}", args=args)).status_code, 403)
+                state = client.post(reverse("recipes:state", args=[linked.pk]), {
+                    "csrfmiddlewaretoken": client.cookies["csrftoken"].value,
+                    "expected_updated_at": linked.updated_at.isoformat(), "is_active": "0",
+                })
+                self.assertEqual(state.status_code, 403)
+                with self.assertRaises(PermissionDenied):
+                    visible_recipes(self.waiter)
+                with self.assertRaises(PermissionDenied):
+                    recipe_detail(self.waiter, linked.pk)
+                with self.assertRaises(PermissionDenied):
+                    create_recipe(actor=self.waiter, internal_title="No permitido", **CONTENT)
+
+    def test_authorized_roles_can_browse_and_print_both_recipe_types(self):
+        recipes = (self.internal(), self.linked())
+        for actor in (self.admin, self.manager):
+            self.client.force_login(actor)
+            self.assertContains(self.client.get(reverse("orders:board")), 'href="/recipes/"')
+            for recipe in recipes:
+                self.assertContains(self.client.get(reverse("recipes:index"), {"q": "tomate"}), recipe.title)
+                self.assertContains(self.client.get(reverse("recipes:print", args=[recipe.pk])), recipe.title)
+                self.assertEqual(self.client.get(reverse("recipes:edit", args=[recipe.pk])).status_code, 200)
+                for active in (False, True):
+                    response = self.client.post(reverse("recipes:state", args=[recipe.pk]), {
+                        "expected_updated_at": recipe.updated_at.isoformat(), "is_active": str(int(active)),
+                    })
+                    self.assertRedirects(response, reverse("recipes:detail", args=[recipe.pk]))
+                    recipe.refresh_from_db()
+                    self.assertEqual(recipe.is_active, active)
 
     def test_admin_views_are_read_only_and_use_operational_role(self):
         recipe = self.linked()
@@ -278,6 +300,10 @@ class RecipeTests(TestCase):
         with CaptureQueriesContext(connection) as detail_many:
             self.assertContains(self.client.get(detail), "Base interna")
         self.assertEqual(detail_query_count, len(detail_many))
+        self.client.force_login(self.admin)
+        admin_page = self.client.get(index, {"q": "tomate"})
+        admin_next = self.client.get(index + "?" + admin_page.context["next_query"])
+        self.assertContains(admin_next, first.title)
 
 
 class RecipeConcurrencyTests(TransactionTestCase):

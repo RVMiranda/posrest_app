@@ -209,7 +209,7 @@ class AccountsAuthorizationAndAuditTests(TestCase):
                 "view_menu", "manage_menu", "toggle_availability", "view_inventory", "manage_inventory", "record_waste",
                 "review_waste", "view_recipe", "manage_recipes",
             },
-            "Mesero": {"view_table", "view_menu", "view_recipe"},
+            "Mesero": {"view_table", "view_menu"},
         }
         order_permissions = {
             "view_order", "create_order", "manage_pending_items", "emit_ticket",

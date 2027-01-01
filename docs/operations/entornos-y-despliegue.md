@@ -24,6 +24,8 @@ docker compose exec web python manage.py sync_roles
 docker compose exec web python manage.py check
 ```
 
+Al actualizar una instalación existente, ejecutar `python manage.py sync_roles` en desarrollo y producción después de migrar. Este paso retira `recipes.view_recipe` del grupo Mesero y conserva los permisos de Administrador y Gerente.
+
 ## 2. Producción (`posrest-prod`) con separación de credenciales PostgreSQL
 
 1. Crea `.env.prod` a partir de [.env.prod.example](../../.env.prod.example). Define `POSTGRES_DB` una vez para `db`, `web` y `migrate`. Compose rechaza un valor vacío o ausente. Usa contraseñas únicas y distintas para:
