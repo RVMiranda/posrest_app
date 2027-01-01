@@ -4,7 +4,7 @@ from apps.accounts.models import User
 
 
 def can_view_recipes(actor):
-    return (actor.is_authenticated and actor.is_active and actor.role in User.Role.values
+    return (actor.is_authenticated and actor.is_active and actor.role in {User.Role.ADMIN, User.Role.MANAGER}
             and actor.has_perm("recipes.view_recipe"))
 
 

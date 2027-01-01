@@ -2,7 +2,6 @@ from django.core import signing
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Exists, OuterRef, Q
 
-from apps.accounts.models import User
 from apps.audit.services import MAX_BIGINT
 from apps.menu.models import Product
 
@@ -16,10 +15,7 @@ CURSOR_SALT = "posrest.recipes.list"
 def visible_recipes(actor):
     if not can_view_recipes(actor):
         raise PermissionDenied("No tienes permiso para consultar el recetario.")
-    recipes = Recipe.objects.all()
-    if actor.role == User.Role.WAITER:
-        recipes = recipes.filter(is_active=True, menu_product__is_active=True, menu_product__category__is_active=True)
-    return recipes
+    return Recipe.objects.all()
 
 
 def recipe_listing(actor, filters):
@@ -29,11 +25,10 @@ def recipe_listing(actor, filters):
         recipes = recipes.filter(Q(internal_title__icontains=term) | Q(menu_product__name__icontains=term) | Q(Exists(ingredients)))
     if category_id := filters.get("category"):
         recipes = recipes.filter(menu_product__category_id=category_id)
-    if actor.role != User.Role.WAITER:
-        if kind := filters.get("kind"):
-            recipes = recipes.filter(menu_product__isnull=kind == "internal")
-        if status := filters.get("status"):
-            recipes = recipes.filter(is_active=status == "active")
+    if kind := filters.get("kind"):
+        recipes = recipes.filter(menu_product__isnull=kind == "internal")
+    if status := filters.get("status"):
+        recipes = recipes.filter(is_active=status == "active")
     return recipes.select_related("menu_product__category").only(
         "id", "internal_title", "is_active", "prep_time_minutes", "servings", "servings_unit",
         "menu_product__name", "menu_product__category__name",
@@ -42,7 +37,7 @@ def recipe_listing(actor, filters):
 
 def recipe_page(actor, filters, token):
     recipes = recipe_listing(actor, filters)
-    scope = "menu" if actor.role == User.Role.WAITER else "all"
+    scope = "all"
     if token:
         try:
             cursor = signing.loads(token, salt=CURSOR_SALT)

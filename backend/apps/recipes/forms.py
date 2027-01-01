@@ -3,7 +3,6 @@ from decimal import Decimal
 from django import forms
 from django.forms import BaseFormSet, formset_factory
 
-from apps.accounts.models import User
 from apps.audit.services import MAX_BIGINT
 from apps.menu.models import Category
 
@@ -20,13 +19,9 @@ class RecipeFilters(forms.Form):
     status = forms.ChoiceField(label="Estado", choices=[("", "Todos"), ("active", "Activa"), ("inactive", "Inactiva")], required=False)
     cursor = forms.CharField(max_length=2048, required=False, widget=forms.HiddenInput)
 
-    def __init__(self, *args, actor, **kwargs):
+    def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         categories = Category.objects.order_by("display_order", "name", "id")
-        if actor.role == User.Role.WAITER:
-            del self.fields["kind"]
-            del self.fields["status"]
-            categories = categories.filter(is_active=True)
         self.fields["category"].choices = [("", "Todas"), *categories.values_list("id", "name")]
 
 
